@@ -1,4 +1,4 @@
-const CACHE_NAME = "kova-craft-shell-v2";
+const CACHE_NAME = "kova-craft-shell-v3";
 const SHELL = ["/", "/manifest.webmanifest", "/kova-logo.png", "/icons/kova-192.png", "/icons/kova-512.png", "/kova-consulting-logo.png", "/kova-consulting-banner.png"];
 
 self.addEventListener("install", (event) => {

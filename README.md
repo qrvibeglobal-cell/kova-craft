@@ -1,20 +1,21 @@
-# KOVA CRAFT — v1.2.0
+# KOVA CRAFT — v1.2.1
 
 Official KOVA CRAFT owner management app with Supabase registration and POS sync, KOVA CONSULTING requests, four-language onboarding and coaching, print asset downloads, and PWA installation support.
 
 ## Deploy with GitHub + Vercel
 
 1. Upload the contents of this project folder to the existing `kova-craft` GitHub repository, preserving the folder structure.
-2. The core database objects from the previous KOVA setup remain in place. In Supabase SQL Editor, run `supabase/consultations.sql` to add private HQ consultation requests and the narrow referral-count permissions used by GROW.
+2. The core database objects from the previous KOVA setup remain in place. In Supabase SQL Editor, run `supabase/consultations.sql` if not already applied, then run `supabase/referral_count.sql` to add the private referral-count RPC used by GROW.
 3. The browser client retains the supplied Supabase URL and publishable key as requested fallbacks. Also add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` to Vercel Project Settings → Environment Variables.
 4. Import / redeploy the GitHub repository in Vercel using the Next.js preset. Use Node.js 20.9+.
 5. Serve over HTTPS for service-worker registration, GPS permission and PWA installation.
 
-## v1.2.0 features
+## v1.2.1 features
 
 - All three HQ onboarding missions are compulsory. GPS coordinates are recorded only when the owner grants browser location permission.
 - EMPIRE leaderboard now displays only city-level aggregates returned by the Supabase leaderboard function; it does not create fictional store rankings when there are no live records.
-- GROW referral count queries `owners` for the current store's referral code and counts owners whose HQ onboarding has been marked complete.
+- GROW referral progress calls `public.get_referral_count(p_store_id, p_owner_id)`, a SECURITY DEFINER RPC that normalizes Store ID / UUID / KOVA-prefix variants and returns only a count of matching registrations. New registrations count immediately; no owner names, contacts or other rows are exposed by the RPC.
+- Owners can add up to five additional products to their POS menu, with per-item unit cost and selling price, local persistence, and removal controls.
 - POS sponsored slot displays the supplied KOVA CONSULTING horizontal banner and opens the direct HQ consultation form.
 - COACH includes a KOVA CONSULTING quick-access card and an adjustable 10–70% restock reserve.
 - Actual expenses can be logged locally and are subtracted from revenue and reserve to calculate true net cash profit.
@@ -31,7 +32,7 @@ Official KOVA CRAFT owner management app with Supabase registration and POS sync
 - POS taps insert records into `sales_logs`; browser GPS coordinates are stored when permission is granted, otherwise coordinates are null.
 - EMPIRE uses `public.get_global_leaderboard()` for city-level aggregated totals.
 - Consultation requests insert into `public.consultations`. Anonymous clients can submit but cannot SELECT, UPDATE or DELETE consultation records. Administrators can review requests in Supabase Dashboard.
-- Referral progress counts registered owners who used this store's referral code and have completed the HQ onboarding mission flag.
+- Referral progress counts every new owner registration that used this store's referral code, without waiting for the referred owner to finish onboarding. The browser calls a count-only SECURITY DEFINER RPC; referral codes and owner rows are not directly selected by the client.
 
 ## Security and operational boundaries
 
@@ -48,4 +49,5 @@ The Coach is a localized rules-based store coach, not a generative AI API. Expen
 - `public/print/02_KOVA_Apron_Logo.png`
 - `public/print/03_KOVA_Stall_Banner.pdf`
 - `public/print/04_KOVA_72H_Playbook.pdf`
-- `supabase/consultations.sql` — v1.2.0 consultation table and referral-count permissions
+- `supabase/consultations.sql` — private consultation table
+- `supabase/referral_count.sql` — v1.2.1 private referral-count RPC

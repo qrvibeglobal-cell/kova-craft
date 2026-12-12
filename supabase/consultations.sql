@@ -72,9 +72,9 @@ GRANT INSERT (
 ON public.consultations
 TO anon, authenticated;
 
--- Referral progress counts owners who completed all HQ missions.
--- Keep this query limited to non-personal columns. The SELECT policy
--- also supports the frontend's owner-row update filter by UUID.
+-- Existing frontend owner-row UPDATE operations filter by UUID.
+-- Expose only the opaque id column. Referral progress uses the count-only
+-- SECURITY DEFINER RPC in supabase/referral_count.sql.
 DROP POLICY IF EXISTS "KOVA owner id visibility for updates"
     ON public.owners;
 
@@ -84,9 +84,13 @@ FOR SELECT
 TO anon, authenticated
 USING (TRUE);
 
+REVOKE SELECT (referral_code, mission_completed)
+ON TABLE public.owners
+FROM PUBLIC, anon, authenticated;
+
 GRANT USAGE ON SCHEMA public TO anon, authenticated;
-GRANT SELECT (id, referral_code, mission_completed)
-ON public.owners
+GRANT SELECT (id)
+ON TABLE public.owners
 TO anon, authenticated;
 
 -- ============================================================

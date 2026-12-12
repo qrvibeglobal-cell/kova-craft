@@ -61,3 +61,15 @@ input[type="range"] { cursor: pointer; }
   overscroll-behavior: contain;
   -webkit-overflow-scrolling: touch;
 }
+
+
+/* Prevent iOS Safari's automatic viewport zoom when small text fields receive focus.
+   Controls remain at a stable scale while typing and after blur. */
+@media screen and (max-width: 767px) {
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 16px !important;
+    line-height: 1.35;
+  }
+}

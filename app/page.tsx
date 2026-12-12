@@ -72,7 +72,7 @@ type MenuItem = {
   name: string;
   price: number;
   cost: number;
-  source: "HQ" | "LOCAL";
+  source: "HQ" | "LOCAL" | "OWNER";
 };
 type SaleLog = {
   id: string;
@@ -542,6 +542,7 @@ const EXTRA_COPY: Record<Language, Record<string, string>> = {
     openPrintAssets: "Open print downloads", friendsJoined: "friends joined",
     noLeaderboard: "City rankings will appear as KOVA stores record sales.",
     close: "Close", done: "Done",
+    manageProducts: "Your products", productsAdded: "owner-added products", productName: "Product name", unitCost: "Unit cost ($)", sellingPrice: "Selling price ($)", addProduct: "Add product", maxProducts: "You can add up to 5 of your own products to this store menu.", removeProduct: "Remove", ownerAdded: "OWNER ADDED",
   },
   ES: {
     consultTitle: "KOVA CONSULTING — Asesoría directa de HQ",
@@ -567,6 +568,7 @@ const EXTRA_COPY: Record<Language, Record<string, string>> = {
     openPrintAssets: "Abrir descargas", friendsJoined: "amigos registrados",
     noLeaderboard: "Las clasificaciones aparecerán cuando las tiendas KOVA registren ventas.",
     close: "Cerrar", done: "Listo",
+    manageProducts: "Tus productos", productsAdded: "productos añadidos", productName: "Nombre del producto", unitCost: "Coste unitario ($)", sellingPrice: "Precio de venta ($)", addProduct: "Añadir producto", maxProducts: "Puedes añadir hasta 5 productos propios al menú de esta tienda.", removeProduct: "Eliminar", ownerAdded: "AÑADIDO POR TI",
   },
   ID: {
     consultTitle: "KOVA CONSULTING — Konsultasi Langsung HQ",
@@ -592,6 +594,7 @@ const EXTRA_COPY: Record<Language, Record<string, string>> = {
     openPrintAssets: "Buka unduhan cetak", friendsJoined: "teman bergabung",
     noLeaderboard: "Peringkat kota akan muncul saat toko KOVA mencatat penjualan.",
     close: "Tutup", done: "Selesai",
+    manageProducts: "Produk Anda", productsAdded: "produk tambahan", productName: "Nama produk", unitCost: "Biaya per unit ($)", sellingPrice: "Harga jual ($)", addProduct: "Tambah produk", maxProducts: "Anda dapat menambahkan hingga 5 produk sendiri ke menu toko ini.", removeProduct: "Hapus", ownerAdded: "DITAMBAHKAN PEMILIK",
   },
   FR: {
     consultTitle: "KOVA CONSULTING — Conseil direct du siège",
@@ -617,6 +620,7 @@ const EXTRA_COPY: Record<Language, Record<string, string>> = {
     openPrintAssets: "Ouvrir les téléchargements", friendsJoined: "amis inscrits",
     noLeaderboard: "Le classement des villes apparaîtra lorsque les boutiques KOVA enregistreront des ventes.",
     close: "Fermer", done: "Terminé",
+    manageProducts: "Vos produits", productsAdded: "produits ajoutés", productName: "Nom du produit", unitCost: "Coût unitaire ($)", sellingPrice: "Prix de vente ($)", addProduct: "Ajouter un produit", maxProducts: "Vous pouvez ajouter jusqu’à 5 produits personnels au menu de ce magasin.", removeProduct: "Retirer", ownerAdded: "AJOUTÉ PAR VOUS",
   },
 };
 
@@ -1006,6 +1010,9 @@ export default function HomePage() {
   const [customName, setCustomName] = useState("");
   const [customCost, setCustomCost] = useState("1");
   const [customPrice, setCustomPrice] = useState("2.5");
+  const [newProductName, setNewProductName] = useState("");
+  const [newProductCost, setNewProductCost] = useState("1");
+  const [newProductPrice, setNewProductPrice] = useState("2.5");
   const [academyIndex, setAcademyIndex] = useState<number | null>(null);
   const [printAssetsOpen, setPrintAssetsOpen] = useState(false);
   const [inviteCopied, setInviteCopied] = useState(false);
@@ -1035,18 +1042,19 @@ export default function HomePage() {
   }, []);
 
   const refreshReferralCount = useCallback(async () => {
-    if (!profile?.refCode) return;
-    const { count, error } = await supabase
-      .from("owners")
-      .select("id", { count: "exact", head: true })
-      .eq("referral_code", profile.refCode)
-      .eq("mission_completed", true);
+    if (!profile?.ownerId) return;
+    // The RPC normalizes both the human-facing Store ID and the UUID-based
+    // owner ID (including KOVA prefix variants) and returns only a count.
+    const { data, error } = await supabase.rpc("get_referral_count", {
+      p_store_id: profile.refCode || "",
+      p_owner_id: profile.ownerId,
+    });
     if (error) {
       setBackendMessage(error.message);
       return;
     }
-    setInviteCount(count || 0);
-  }, [profile?.refCode]);
+    setInviteCount(Number(data ?? 0));
+  }, [profile?.ownerId, profile?.refCode]);
 
   const handleInstall = async () => {
     if (installPrompt) {
@@ -1126,15 +1134,23 @@ export default function HomePage() {
   }, [ready, profile?.ownerId, refreshLeaderboard]);
 
   useEffect(() => {
-    if (ready && profile?.ownerId) void refreshReferralCount();
-  }, [ready, profile?.ownerId, refreshReferralCount]);
-
-  useEffect(() => {
-    if (!ready || !profile?.ownerId) return;
+    if (!ready || !profile?.ownerId || view !== "owner") return;
+    void refreshReferralCount();
     const onFocus = () => { void refreshReferralCount(); };
+    const onVisibility = () => {
+      if (document.visibilityState === "visible") void refreshReferralCount();
+    };
+    const interval = window.setInterval(() => {
+      if (document.visibilityState === "visible") void refreshReferralCount();
+    }, 12000);
     window.addEventListener("focus", onFocus);
-    return () => window.removeEventListener("focus", onFocus);
-  }, [ready, profile?.ownerId, refreshReferralCount]);
+    document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.clearInterval(interval);
+      window.removeEventListener("focus", onFocus);
+      document.removeEventListener("visibilitychange", onVisibility);
+    };
+  }, [ready, profile?.ownerId, view, refreshReferralCount]);
 
   useEffect(() => {
     if (!ready || typeof window === "undefined") return;
@@ -1223,6 +1239,38 @@ export default function HomePage() {
   const saveMenu = (next: MenuItem[]) => {
     setMenuItems(next);
     writeStorage(STORAGE.menu, next);
+  };
+
+  const addOwnerProduct = () => {
+    const name = newProductName.trim();
+    const cost = Number(newProductCost);
+    const price = Number(newProductPrice);
+    const ownerProducts = menuItems.filter((item) => item.source === "OWNER");
+    if (ownerProducts.length >= 5) {
+      setNotice(x("maxProducts"));
+      return;
+    }
+    if (!name || !Number.isFinite(cost) || !Number.isFinite(price) || cost < 0 || price <= 0 || price < cost) {
+      setNotice("Enter a product name and valid cost / selling price. Selling price must cover unit cost.");
+      return;
+    }
+    if (menuItems.some((item) => item.name.trim().toLocaleLowerCase() === name.toLocaleLowerCase())) {
+      setNotice("A product with that name is already on your menu.");
+      return;
+    }
+    const next: MenuItem[] = [...menuItems, { id: makeId(), name, cost, price, source: "OWNER" }];
+    saveMenu(next);
+    setNewProductName("");
+    setNewProductCost("1");
+    setNewProductPrice("2.5");
+    setNotice(`${name} added to your POS menu.`);
+  };
+
+  const removeOwnerProduct = (id: string) => {
+    const item = menuItems.find((entry) => entry.id === id && entry.source === "OWNER");
+    if (!item) return;
+    saveMenu(menuItems.filter((entry) => entry.id !== id));
+    setNotice(`${item.name} removed from your POS menu.`);
   };
 
   const logExpense = () => {
@@ -1536,6 +1584,7 @@ export default function HomePage() {
   ];
 
   const menuForSale = menuItems.length ? menuItems : RECIPES.slice(0, 2);
+  const ownerProductCount = menuItems.filter((item) => item.source === "OWNER").length;
   const saleDateKeys = new Set(salesLogs.map((log) => localDateKey(new Date(log.createdAt))));
   const currentStreak = (() => {
     const cursor = new Date();
@@ -2019,12 +2068,28 @@ export default function HomePage() {
         <div className="grid gap-3 sm:grid-cols-2">
           {menuForSale.map((item) => (
             <button key={item.id} onClick={() => saveSaleWithLocation(item)} className="group flex min-h-28 items-center justify-between gap-4 rounded-2xl border border-neutral-200 bg-white p-4 text-left transition hover:-translate-y-0.5 hover:border-[#FF4D00] hover:shadow-lg hover:shadow-orange-500/5 active:translate-y-0">
-              <span className="flex min-w-0 items-center gap-3"><span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#F5F5F4] transition group-hover:bg-orange-50"><Coffee size={21} className="text-neutral-700 group-hover:text-[#FF4D00]"/></span><span className="min-w-0"><span className="block text-sm font-black leading-5">{item.name}</span><span className="mt-1 block text-[9px] font-bold uppercase tracking-widest text-neutral-400">{item.source === "HQ" ? "HQ APPROVED" : "LOCAL ITEM"}</span></span></span>
+              <span className="flex min-w-0 items-center gap-3"><span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#F5F5F4] transition group-hover:bg-orange-50"><Coffee size={21} className="text-neutral-700 group-hover:text-[#FF4D00]"/></span><span className="min-w-0"><span className="block text-sm font-black leading-5">{item.name}</span><span className="mt-1 block text-[9px] font-bold uppercase tracking-widest text-neutral-400">{item.source === "HQ" ? "HQ APPROVED" : item.source === "OWNER" ? x("ownerAdded") : "LOCAL ITEM"}</span></span></span>
               <span className="shrink-0 text-right"><span className="block text-xl font-black tabular-nums">{money(item.price, language)}</span><span className="mt-1 inline-flex items-center gap-1 text-[9px] font-black text-[#FF4D00]">ADD SALE <Plus size={11}/></span></span>
             </button>
           ))}
         </div>
       </div>
+      <section className="rounded-2xl border border-neutral-200 bg-white p-5">
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h3 className="text-sm font-black">{x("manageProducts")}</h3>
+            <p className="mt-1 text-[10px] leading-4 text-neutral-500">{x("maxProducts")}</p>
+          </div>
+          <span className="shrink-0 rounded-full bg-orange-50 px-3 py-1.5 text-[9px] font-black text-[#FF4D00]">{ownerProductCount} / 5</span>
+        </div>
+        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          <label className="block sm:col-span-1"><span className="mb-1.5 block text-[10px] font-bold text-neutral-600">{x("productName")}</span><input value={newProductName} onChange={(event) => setNewProductName(event.target.value)} maxLength={60} placeholder="e.g. Mango iced tea" disabled={ownerProductCount >= 5} className="w-full rounded-xl border border-neutral-200 bg-[#F5F5F4] px-3 py-3 text-sm outline-none focus:border-[#FF4D00]"/></label>
+          <label className="block"><span className="mb-1.5 block text-[10px] font-bold text-neutral-600">{x("unitCost")}</span><input type="number" min="0" step="0.01" inputMode="decimal" value={newProductCost} onChange={(event) => setNewProductCost(event.target.value)} disabled={ownerProductCount >= 5} className="w-full rounded-xl border border-neutral-200 bg-[#F5F5F4] px-3 py-3 text-sm outline-none focus:border-[#FF4D00]"/></label>
+          <label className="block"><span className="mb-1.5 block text-[10px] font-bold text-neutral-600">{x("sellingPrice")}</span><input type="number" min="0.01" step="0.01" inputMode="decimal" value={newProductPrice} onChange={(event) => setNewProductPrice(event.target.value)} disabled={ownerProductCount >= 5} className="w-full rounded-xl border border-neutral-200 bg-[#F5F5F4] px-3 py-3 text-sm outline-none focus:border-[#FF4D00]"/></label>
+        </div>
+        <button type="button" onClick={addOwnerProduct} disabled={ownerProductCount >= 5} className="mt-3 inline-flex w-full items-center justify-center gap-2 rounded-full bg-[#0A0A0A] px-5 py-3 text-xs font-black text-white transition hover:bg-neutral-700 disabled:cursor-not-allowed disabled:bg-neutral-300"><Plus size={15}/>{x("addProduct")}</button>
+        {menuItems.some((item) => item.source === "OWNER") && <div className="mt-4 divide-y divide-neutral-100 border-t border-neutral-100">{menuItems.filter((item) => item.source === "OWNER").map((item) => <div key={item.id} className="flex items-center gap-3 py-3"><div className="min-w-0 flex-1"><p className="truncate text-xs font-bold">{item.name}</p><p className="mt-0.5 text-[10px] text-neutral-400">Cost {money(item.cost, language)} · Price {money(item.price, language)}</p></div><button type="button" onClick={() => removeOwnerProduct(item.id)} aria-label={`${x("removeProduct")} ${item.name}`} className="inline-flex items-center gap-1 rounded-full border border-neutral-200 px-3 py-2 text-[9px] font-bold text-neutral-500 hover:border-red-200 hover:text-red-600"><X size={12}/>{x("removeProduct")}</button></div>)}</div>}
+      </section>
       <section className="overflow-hidden rounded-2xl border border-neutral-200 bg-white p-3">
         <div className="mb-2 flex items-center justify-between px-1"><p className="text-xs font-black">{t("sponsored")}</p><span className="text-[8px] font-black uppercase tracking-[0.16em] text-neutral-400">KOVA HQ</span></div>
         <button type="button" onClick={openConsultation} className="block w-full overflow-hidden rounded-xl text-left focus-visible:outline">
@@ -2131,6 +2196,7 @@ export default function HomePage() {
         </div>
         <div className="mt-5 flex items-center justify-between gap-4">
           <div><p className="text-[9px] font-bold uppercase tracking-widest text-white/40">{x("friendsJoined")}</p><p className="mt-1 text-2xl font-black tabular-nums">{inviteCount} / 3</p></div>
+          <button type="button" onClick={() => void refreshReferralCount()} className="rounded-full border border-white/20 px-3 py-2 text-[9px] font-black text-white/75 transition hover:bg-white/10">Refresh</button>
           <span className={`rounded-full px-3 py-1.5 text-[9px] font-black ${inviteCount >= 3 ? "bg-[#FF4D00] text-white" : "bg-white/10 text-white/70"}`}>{inviteCount >= 3 ? "GOLD AMBASSADOR" : "INVITE PROGRESS"}</span>
         </div>
       </div>
