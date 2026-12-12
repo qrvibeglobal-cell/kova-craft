@@ -1,6 +1,7 @@
 "use client";
 
 import Image from "next/image";
+import { supabase } from "../lib/supabase";
 import {
   Activity,
   ArrowRight,
@@ -64,6 +65,7 @@ type Profile = {
   referral: string;
   refCode: string;
   mandateAcceptedAt: string;
+  ownerId: string;
 };
 type MenuItem = {
   id: string;
@@ -84,6 +86,8 @@ type SaleLog = {
     source: "gps" | "mock" | "unavailable";
   };
 };
+type LeaderboardEntry = { city_country: string; sales_total: number | string; sales_count: number | string };
+type InstallPromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }> };
 type MissionState = {
   mission1: boolean;
   proofImage: string;
@@ -96,6 +100,7 @@ type MissionState = {
 
 const STORAGE = {
   profile: "kova.profile.v1",
+  ownerId: "kova.owner-id.v1",
   language: "kova.language.v1",
   missions: "kova.missions.v1",
   sales: "kova.sales.v1",
@@ -193,7 +198,7 @@ const COPY: Record<Language, Record<string, string>> = {
     totalSales: "Total items sold",
     gpsSynced: "HQ GPS Hotspot Synced",
     gpsDemo: "Demo location fallback saved",
-    gpsNote: "Location is requested by your browser when you record a sale. If permission is declined, a clearly marked demo fallback is stored. Data stays on this device.",
+    gpsNote: "Your browser asks permission when you record a sale. Coordinates, when available, are attached to the Supabase sales record. If declined, the sale syncs without coordinates.",
     sponsored: "Sponsored partner banner",
     adReady: "Reserved space for a future verified sponsor or ad placement.",
     reserve: "30% restock reserve",
@@ -212,7 +217,7 @@ const COPY: Record<Language, Record<string, string>> = {
     academy: "1-minute street academy",
     menuSaved: "Menu saved",
     profileMissing: "Register a free owner profile to continue.",
-    localData: "Local-first demo: profile, sales and location logs are stored in this browser only. No server sync or account security is configured yet.",
+    localData: "Owner profile, proof photo and POS transactions sync to Supabase. Local settings and display history remain on this browser; this public-key demo does not provide verified sign-in.",
     legal: "Terms & brand mandate",
     close: "Close",
     salesLogged: "Sale logged",
@@ -309,7 +314,7 @@ const COPY: Record<Language, Record<string, string>> = {
     academy: "Academia callejera de 1 minuto",
     menuSaved: "Menú guardado",
     profileMissing: "Registra un perfil gratuito para continuar.",
-    localData: "Demo local: el perfil, las ventas y la ubicación se guardan solo en este navegador. Aún no hay sincronización ni seguridad de cuentas.",
+    localData: "El perfil, la foto de prueba y las ventas se sincronizan con Supabase. Los ajustes locales permanecen en este navegador; esta versión no incluye inicio de sesión verificado.",
     legal: "Términos y mandato de marca",
     close: "Cerrar",
     salesLogged: "Venta registrada",
@@ -406,7 +411,7 @@ const COPY: Record<Language, Record<string, string>> = {
     academy: "Akademi jalanan 1 menit",
     menuSaved: "Menu tersimpan",
     profileMissing: "Daftarkan profil pemilik gratis untuk melanjutkan.",
-    localData: "Demo lokal: profil, penjualan, dan lokasi tersimpan hanya di browser ini. Sinkronisasi server dan keamanan akun belum disiapkan.",
+    localData: "Profil pemilik, foto bukti, dan transaksi POS disinkronkan ke Supabase. Pengaturan lokal tetap di browser; versi ini belum menyediakan login terverifikasi.",
     legal: "Ketentuan & mandat merek",
     close: "Tutup",
     salesLogged: "Penjualan dicatat",
@@ -503,7 +508,7 @@ const COPY: Record<Language, Record<string, string>> = {
     academy: "Académie de rue en 1 minute",
     menuSaved: "Menu enregistré",
     profileMissing: "Créez un profil vendeur gratuit pour continuer.",
-    localData: "Démo locale : profil, ventes et localisation sont stockés uniquement dans ce navigateur. Aucune synchronisation serveur ni sécurité de compte n'est configurée.",
+    localData: "Le profil, la photo de preuve et les ventes POS sont synchronisés avec Supabase. Les réglages restent dans ce navigateur ; cette version ne comprend pas de connexion vérifiée.",
     legal: "Conditions et mandat de marque",
     close: "Fermer",
     salesLogged: "Vente enregistrée",
@@ -568,7 +573,7 @@ function compressImage(file: File): Promise<string> {
       const image = new window.Image();
       image.onerror = () => reject(new Error("Unable to load image"));
       image.onload = () => {
-        const maxEdge = 900;
+        const maxEdge = 760;
         const ratio = Math.min(1, maxEdge / Math.max(image.width, image.height));
         const canvas = document.createElement("canvas");
         canvas.width = Math.max(1, Math.round(image.width * ratio));
@@ -576,7 +581,26 @@ function compressImage(file: File): Promise<string> {
         const context = canvas.getContext("2d");
         if (!context) return reject(new Error("Image canvas unavailable"));
         context.drawImage(image, 0, 0, canvas.width, canvas.height);
-        resolve(canvas.toDataURL("image/jpeg", 0.62));
+        // Aim for roughly 100 KB while preserving enough detail for a brand review.
+        let quality = 0.68;
+        let result = canvas.toDataURL("image/jpeg", quality);
+        while (result.length > 145_000 && quality > 0.32) {
+          quality = Math.max(0.32, quality - 0.08);
+          result = canvas.toDataURL("image/jpeg", quality);
+        }
+        if (result.length > 145_000) {
+          const shrink = Math.sqrt(145_000 / result.length) * 0.92;
+          canvas.width = Math.max(1, Math.round(canvas.width * shrink));
+          canvas.height = Math.max(1, Math.round(canvas.height * shrink));
+          const resized = document.createElement("canvas");
+          resized.width = canvas.width;
+          resized.height = canvas.height;
+          const resizedContext = resized.getContext("2d");
+          if (!resizedContext) return reject(new Error("Image canvas unavailable"));
+          resizedContext.drawImage(image, 0, 0, resized.width, resized.height);
+          result = resized.toDataURL("image/jpeg", 0.42);
+        }
+        resolve(result);
       };
       image.src = String(reader.result);
     };
@@ -599,6 +623,13 @@ export default function HomePage() {
   const [profile, setProfile] = useState<Profile | null>(null);
   const [missions, setMissions] = useState<MissionState>(DEFAULT_MISSIONS);
   const [salesLogs, setSalesLogs] = useState<SaleLog[]>([]);
+  const [leaderboardData, setLeaderboardData] = useState<LeaderboardEntry[]>([]);
+  const [backendStatus, setBackendStatus] = useState<"checking" | "connected" | "offline">("checking");
+  const [backendMessage, setBackendMessage] = useState("");
+  const [registering, setRegistering] = useState(false);
+  const [installPrompt, setInstallPrompt] = useState<InstallPromptEvent | null>(null);
+  const [isInstalled, setIsInstalled] = useState(false);
+  const [installHelpOpen, setInstallHelpOpen] = useState(false);
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const [inviteCount, setInviteCount] = useState(0);
   const [registrationOpen, setRegistrationOpen] = useState(false);
@@ -624,40 +655,118 @@ export default function HomePage() {
   const [formError, setFormError] = useState("");
 
   const t = useCallback((key: string) => COPY[language][key] || COPY.EN[key] || key, [language]);
+  const refreshLeaderboard = useCallback(async () => {
+    const { data, error } = await supabase.rpc("get_global_leaderboard");
+    if (error) {
+      setBackendStatus("offline");
+      setBackendMessage(error.message);
+      return;
+    }
+    setLeaderboardData((data || []) as LeaderboardEntry[]);
+    setBackendStatus("connected");
+    setBackendMessage("");
+  }, []);
+
+  const handleInstall = async () => {
+    if (installPrompt) {
+      try {
+        await installPrompt.prompt();
+        const choice = await installPrompt.userChoice;
+        if (choice.outcome === "accepted") setNotice("KOVA added to your home screen.");
+        setInstallPrompt(null);
+      } catch {
+        setInstallHelpOpen(true);
+      }
+      return;
+    }
+    setInstallHelpOpen(true);
+  };
 
   useEffect(() => {
     document.documentElement.lang = { EN: "en", ES: "es", ID: "id", FR: "fr" }[language];
   }, [language]);
 
   useEffect(() => {
-    const savedProfile = readStorage<Profile | null>(STORAGE.profile, null);
-    const savedLanguage = readStorage<Language>(STORAGE.language, "EN");
-    const savedMissions = readStorage<MissionState>(STORAGE.missions, DEFAULT_MISSIONS);
-    const savedSales = readStorage<SaleLog[]>(STORAGE.sales, []);
-    const savedMenu = readStorage<MenuItem[]>(STORAGE.menu, []);
-    const savedInvites = readStorage<number>(STORAGE.invites, 0);
-    setProfile(savedProfile);
-    setLanguage(savedLanguage);
-    setMissions(savedMissions);
-    setSalesLogs(savedSales);
-    setMenuItems(savedMenu.length ? savedMenu : RECIPES.slice(0, 2));
-    setInviteCount(savedInvites);
-    setItemsPerDay(readStorage<number>(STORAGE.simulatorItems, 30));
-    setPricePerItem(readStorage<number>(STORAGE.simulatorPrice, 2.5));
-    setActiveTab(readStorage<AppTab>(STORAGE.activeTab, "POS"));
-    if (savedMissions.customItem?.name) {
-      setCustomName(savedMissions.customItem.name);
-      setCustomCost(String(savedMissions.customItem.cost));
-      setCustomPrice(String(savedMissions.customItem.price));
+    const initialize = async () => {
+      let savedProfile = readStorage<Profile | null>(STORAGE.profile, null);
+      const savedOwnerId = readStorage<string>(STORAGE.ownerId, "");
+      const savedLanguage = readStorage<Language>(STORAGE.language, "EN");
+      const savedMissions = readStorage<MissionState>(STORAGE.missions, DEFAULT_MISSIONS);
+      const savedSales = readStorage<SaleLog[]>(STORAGE.sales, []);
+      const savedMenu = readStorage<MenuItem[]>(STORAGE.menu, []);
+      const savedInvites = readStorage<number>(STORAGE.invites, 0);
+      if (savedProfile && !savedProfile.ownerId && savedOwnerId) savedProfile = { ...savedProfile, ownerId: savedOwnerId };
+      // Migrate profiles created by the previous local-only build into Supabase once.
+      if (savedProfile && !savedProfile.ownerId) {
+        const { data, error } = await supabase.rpc("register_owner", {
+          p_full_name: savedProfile.fullName,
+          p_city_country: savedProfile.cityCountry,
+          p_contact: savedProfile.contact,
+          p_track: savedProfile.track,
+          p_referral_code: savedProfile.referral || null,
+        });
+        if (!error && typeof data === "string") {
+          savedProfile = { ...savedProfile, ownerId: data };
+          writeStorage(STORAGE.ownerId, data);
+          writeStorage(STORAGE.profile, savedProfile);
+        } else {
+          setBackendStatus("offline");
+          setBackendMessage(error?.message || "Could not migrate the saved owner profile.");
+        }
+      }
+      setProfile(savedProfile);
+      setLanguage(savedLanguage);
+      setMissions(savedMissions);
+      setSalesLogs(savedSales);
+      setMenuItems(savedMenu.length ? savedMenu : RECIPES.slice(0, 2));
+      setInviteCount(savedInvites);
+      setItemsPerDay(readStorage<number>(STORAGE.simulatorItems, 30));
+      setPricePerItem(readStorage<number>(STORAGE.simulatorPrice, 2.5));
+      setActiveTab(readStorage<AppTab>(STORAGE.activeTab, "POS"));
+      if (savedMissions.customItem?.name) {
+        setCustomName(savedMissions.customItem.name);
+        setCustomCost(String(savedMissions.customItem.cost));
+        setCustomPrice(String(savedMissions.customItem.price));
+      }
+      if (savedProfile) {
+        setView("owner");
+        setFormName(savedProfile.fullName);
+        setFormCity(savedProfile.cityCountry);
+        setFormContact(savedProfile.contact);
+        setFormTrack(savedProfile.track);
+      }
+      setReady(true);
+    };
+    void initialize();
+  }, []);
+
+  useEffect(() => {
+    if (ready && profile?.ownerId) void refreshLeaderboard();
+  }, [ready, profile?.ownerId, refreshLeaderboard]);
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const standalone = window.matchMedia("(display-mode: standalone)").matches || ("standalone" in navigator && Boolean((navigator as Navigator & { standalone?: boolean }).standalone));
+    setIsInstalled(standalone);
+    const onBeforeInstall = (event: Event) => {
+      event.preventDefault();
+      setInstallPrompt(event as InstallPromptEvent);
+    };
+    const onInstalled = () => {
+      setIsInstalled(true);
+      setInstallPrompt(null);
+      setInstallHelpOpen(false);
+      setNotice("KOVA installed successfully.");
+    };
+    window.addEventListener("beforeinstallprompt", onBeforeInstall);
+    window.addEventListener("appinstalled", onInstalled);
+    if ("serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch((error) => console.warn("KOVA service worker registration failed", error));
     }
-    if (savedProfile) {
-      setView("owner");
-      setFormName(savedProfile.fullName);
-      setFormCity(savedProfile.cityCountry);
-      setFormContact(savedProfile.contact);
-      setFormTrack(savedProfile.track);
-    }
-    setReady(true);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", onBeforeInstall);
+      window.removeEventListener("appinstalled", onInstalled);
+    };
   }, []);
 
   useEffect(() => {
@@ -722,29 +831,51 @@ export default function HomePage() {
     setView("owner");
   };
 
-  const submitRegistration = (event: FormEvent<HTMLFormElement>) => {
+  const submitRegistration = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
     if (!formName.trim() || !formCity.trim() || !formContact.trim() || !mandateAccepted) {
       setFormError(t("required"));
       return;
     }
-    const code = `KOVA${Math.random().toString(36).slice(2, 7).toUpperCase()}`;
-    const next: Profile = {
-      fullName: formName.trim(),
-      cityCountry: formCity.trim(),
-      contact: formContact.trim(),
-      track: formTrack,
-      referral: formReferral.trim(),
-      refCode: code,
-      mandateAcceptedAt: new Date().toISOString(),
-    };
-    setProfile(next);
-    writeStorage(STORAGE.profile, next);
-    setRegistrationOpen(false);
-    setView("owner");
-    setActiveTab("POS");
+    setRegistering(true);
     setFormError("");
-    setNotice("Your free KOVA profile is ready.");
+    try {
+      const { data, error } = await supabase.rpc("register_owner", {
+        p_full_name: formName.trim(),
+        p_city_country: formCity.trim(),
+        p_contact: formContact.trim(),
+        p_track: formTrack,
+        p_referral_code: formReferral.trim() || null,
+      });
+      if (error || typeof data !== "string") {
+        throw new Error(error?.message || "Supabase did not return an owner ID. Run the KOVA SQL setup first.");
+      }
+      const code = `KOVA${data.replaceAll("-", "").slice(0, 8).toUpperCase()}`;
+      const next: Profile = {
+        fullName: formName.trim(),
+        cityCountry: formCity.trim(),
+        contact: formContact.trim(),
+        track: formTrack,
+        referral: formReferral.trim(),
+        refCode: code,
+        mandateAcceptedAt: new Date().toISOString(),
+        ownerId: data,
+      };
+      setProfile(next);
+      writeStorage(STORAGE.profile, next);
+      writeStorage(STORAGE.ownerId, data);
+      setRegistrationOpen(false);
+      setView("owner");
+      setActiveTab("POS");
+      setBackendStatus("connected");
+      setNotice("Your KOVA owner profile is registered with HQ.");
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Registration failed.";
+      setFormError(`Supabase registration failed: ${message}`);
+      setBackendStatus("offline");
+    } finally {
+      setRegistering(false);
+    }
   };
 
   const onProofUpload = async (event: ChangeEvent<HTMLInputElement>) => {
@@ -756,12 +887,21 @@ export default function HomePage() {
     }
     setProofBusy(true);
     try {
+      if (!profile?.ownerId) throw new Error("Owner ID is missing. Please register again.");
       const data = await compressImage(file);
+      const { error } = await supabase
+        .from("owners")
+        .update({ proof_image_data: data })
+        .eq("id", profile.ownerId);
+      if (error) throw error;
       const next = { ...missions, proofImage: data };
       saveMissions(next);
-      setNotice("Verification photo added. Complete Mission 1 to continue.");
-    } catch {
-      setNotice("The photo could not be processed. Please try another image.");
+      setBackendStatus("connected");
+      setNotice(`Verification photo uploaded to KOVA HQ (${Math.round(data.length / 1024)} KB).`);
+    } catch (error) {
+      const message = error instanceof Error ? error.message : "Unknown upload error";
+      setBackendStatus("offline");
+      setNotice(`Photo upload failed: ${message}`);
     } finally {
       setProofBusy(false);
       event.target.value = "";
@@ -781,7 +921,7 @@ export default function HomePage() {
       return;
     }
     saveMissions({ ...missions, mission1: true });
-    setNotice("Mission 1 complete. Your brand proof is saved on this device.");
+    setNotice("Mission 1 complete. Your compressed brand proof is saved to KOVA HQ and this device.");
   };
 
   const completeMission2 = () => {
@@ -807,7 +947,7 @@ export default function HomePage() {
     setNotice(t("menuSaved"));
   };
 
-  const addFirstTenSales = () => {
+  const addFirstTenSales = async () => {
     const revenue = Number(firstTenRevenue);
     if (!Number.isFinite(revenue) || revenue <= 0) {
       setNotice("Enter the actual combined revenue from your first ten sales.");
@@ -824,6 +964,15 @@ export default function HomePage() {
     };
     saveSales([...salesLogs, challengeLog]);
     saveMissions({ ...missions, mission3: true });
+    if (profile?.ownerId) {
+      const { error } = await supabase.from("owners").update({ mission_completed: true }).eq("id", profile.ownerId);
+      if (error) {
+        setBackendStatus("offline");
+        setNotice(`Mission saved locally; HQ completion sync failed: ${error.message}`);
+        return;
+      }
+      setBackendStatus("connected");
+    }
     setNotice("First 10 sales recorded. Street Starter badge unlocked!");
   };
 
@@ -847,6 +996,10 @@ export default function HomePage() {
       demoPass: true,
     });
     setActiveTab("POS");
+    if (profile?.ownerId) {
+      void supabase.from("owners").update({ mission_completed: true }).eq("id", profile.ownerId)
+        .then(({ error }) => { if (error) setBackendMessage(error.message); else setBackendStatus("connected"); });
+    }
     setNotice("Demo Fast-Pass enabled. No sales were fabricated.");
   };
 
@@ -860,7 +1013,7 @@ export default function HomePage() {
       createdAt,
       location: { latitude: null, longitude: null, source: "unavailable" },
     };
-    // Record the sale immediately; GPS resolution must never delay the POS total.
+    // Update the tactile POS immediately; the HQ insert follows as soon as GPS resolves.
     setSalesLogs((previous) => {
       const next = [...previous, log];
       writeStorage(STORAGE.sales, next);
@@ -868,26 +1021,48 @@ export default function HomePage() {
     });
     setNotice(t("salesLogged"));
 
-    const updateLocation = (location: SaleLog["location"]) => {
+    const getLocation = () => new Promise<SaleLog["location"]>((resolve) => {
+      if (typeof navigator === "undefined" || !navigator.geolocation) {
+        resolve({ latitude: null, longitude: null, source: "mock" });
+        return;
+      }
+      navigator.geolocation.getCurrentPosition(
+        (position) => resolve({ latitude: position.coords.latitude, longitude: position.coords.longitude, source: "gps" }),
+        () => resolve({ latitude: null, longitude: null, source: "mock" }),
+        { enableHighAccuracy: false, timeout: 3500, maximumAge: 60_000 },
+      );
+    });
+
+    void getLocation().then(async (location) => {
       setSalesLogs((previous) => {
         const next = previous.map((entry) => entry.id === log.id ? { ...entry, location } : entry);
         writeStorage(STORAGE.sales, next);
         return next;
       });
-    };
-    if (typeof navigator !== "undefined" && navigator.geolocation) {
-      navigator.geolocation.getCurrentPosition(
-        (position) => updateLocation({
-          latitude: position.coords.latitude,
-          longitude: position.coords.longitude,
-          source: "gps",
-        }),
-        () => updateLocation({ latitude: 0, longitude: 0, source: "mock" }),
-        { enableHighAccuracy: false, timeout: 4500, maximumAge: 60_000 },
-      );
-    } else {
-      updateLocation({ latitude: 0, longitude: 0, source: "mock" });
-    }
+      if (!profile?.ownerId) {
+        setBackendStatus("offline");
+        setNotice("Sale saved on this device, but no Supabase owner ID is linked.");
+        return;
+      }
+      const { error } = await supabase.from("sales_logs").insert({
+        owner_id: profile.ownerId,
+        city_country: profile.cityCountry,
+        item_name: item.name,
+        amount: item.price,
+        latitude: location.latitude,
+        longitude: location.longitude,
+      });
+      if (error) {
+        setBackendStatus("offline");
+        setBackendMessage(error.message);
+        setNotice(`Sale saved locally; HQ sync failed: ${error.message}`);
+      } else {
+        setBackendStatus("connected");
+        setBackendMessage("");
+        setNotice("Sale synced to KOVA HQ.");
+        void refreshLeaderboard();
+      }
+    });
   };
 
   const copyInvite = async () => {
@@ -938,6 +1113,31 @@ export default function HomePage() {
     { title: "Top 10 City", description: "Future verified city leaderboard badge", earned: false, icon: Trophy },
     { title: "Gold Ambassador", description: "Invite 3 owners and pass HQ review", earned: inviteCount >= 3, icon: Sparkles },
   ];
+
+  const mergedLeaderboard = useMemo(() => {
+    const liveRows = leaderboardData.map((row) => ({
+      city: `KOVA ${row.city_country.split(",")[0].trim()}`,
+      cityKey: row.city_country.toLowerCase(),
+      sales: Number(row.sales_count) || 0,
+      revenue: Number(row.sales_total) || 0,
+      live: true,
+      own: Boolean(profile?.cityCountry && profile.cityCountry.toLowerCase() === row.city_country.toLowerCase()),
+    }));
+    const samples = [
+      { city: "KOVA Manila", cityKey: "manila, philippines", sales: 5240, revenue: 0, live: false, own: false },
+      { city: "KOVA Jakarta", cityKey: "jakarta, indonesia", sales: 4880, revenue: 0, live: false, own: false },
+      { city: "KOVA Lagos", cityKey: "lagos, nigeria", sales: 4120, revenue: 0, live: false, own: false },
+    ];
+    const combined = [...liveRows];
+    for (const sample of samples) {
+      if (!combined.some((row) => row.cityKey === sample.cityKey || row.city.toLowerCase() === sample.city.toLowerCase())) combined.push(sample);
+    }
+    const ownCity = profile?.cityCountry;
+    if (ownCity && !combined.some((row) => row.cityKey === ownCity.toLowerCase())) {
+      combined.push({ city: `KOVA ${ownCity.split(",")[0].trim()}`, cityKey: ownCity.toLowerCase(), sales: totalSales, revenue: totalRevenue, live: false, own: true });
+    }
+    return combined.sort((a, b) => b.sales - a.sales).slice(0, 6);
+  }, [leaderboardData, profile, totalSales, totalRevenue]);
   const coachMessage = (() => {
     if (language === "ES") return `Buen trabajo, ${profile?.fullName || "socio"}. Hoy ingresaste ${money(todayRevenue, language)}. Aparta ${money(restockReserve, language)} para reponer mañana. Protege ese dinero antes de retirar beneficios.`;
     if (language === "ID") return `Kerja bagus, ${profile?.fullName || "mitra"}. Pendapatan hari ini ${money(todayRevenue, language)}. Sisihkan ${money(restockReserve, language)} untuk stok besok sebelum mengambil keuntungan.`;
@@ -1040,9 +1240,9 @@ export default function HomePage() {
           {formError && <p role="alert" className="text-xs font-semibold text-red-600">{formError}</p>}
           <div className="flex flex-col-reverse gap-2 pt-1 sm:flex-row sm:justify-end">
             <button type="button" onClick={() => setRegistrationOpen(false)} className="rounded-full border border-neutral-200 px-5 py-3 text-sm font-bold text-neutral-600 transition hover:bg-neutral-50">{t("cancel")}</button>
-            <button type="submit" className="inline-flex items-center justify-center gap-2 rounded-full bg-[#FF4D00] px-6 py-3 text-sm font-black text-white shadow-lg shadow-orange-500/20 transition hover:bg-[#e74400]">{t("activate")} <ArrowRight size={16} /></button>
+            <button type="submit" disabled={registering} className="inline-flex items-center justify-center gap-2 rounded-full bg-[#FF4D00] px-6 py-3 text-sm font-black text-white shadow-lg shadow-orange-500/20 transition hover:bg-[#e74400] disabled:cursor-wait disabled:opacity-60">{registering ? "Registering with HQ…" : t("activate")} <ArrowRight size={16} /></button>
           </div>
-          <p className="text-center text-[10px] leading-4 text-neutral-400">No franchise fee. No payment details. This demo stores the registration on this device only.</p>
+          <p className="text-center text-[10px] leading-4 text-neutral-400">No franchise fee. No payment details. Your owner profile is registered in KOVA HQ via Supabase.</p>
         </form>
       </div>
     </div>
@@ -1059,7 +1259,7 @@ export default function HomePage() {
           <p><strong className="text-black">Free starter license.</strong> KOVA CRAFT provides the starter brand files and this browser-based owner-app prototype at no charge. This is not a franchise sale, investment offer, loan commitment or guarantee of revenue.</p>
           <p><strong className="text-black">Brand use.</strong> Use the official KOVA CRAFT name, circular logo and “Good Days Start Here.” tagline on the apron, cups / bags and stall banner. Do not alter the emblem or imply HQ approval of unapproved claims.</p>
           <p><strong className="text-black">Vendor responsibility.</strong> The owner is solely responsible for food hygiene, product safety, allergen disclosure, local trading permits, taxes, employment rules and any location permissions.</p>
-          <p><strong className="text-black">Local data prototype.</strong> Profile, sales, proof photos and any allowed location coordinates are stored in browser localStorage. They are not uploaded to KOVA HQ. Anyone with access to this browser profile may be able to view or clear them. Do not use real customer information in this prototype.</p>
+          <p><strong className="text-black">Supabase data sync.</strong> Owner profile details, compressed proof photos and POS sales are sent to the configured Supabase project. This starter uses a public publishable key and permissive anonymous registration/sales policies; it does not verify owner identity. Do not use this configuration for credit decisions, fraud-sensitive incentives or highly sensitive personal data without adding authentication, abuse controls and a retention policy.</p>
           <p><strong className="text-black">Partners and advertisements.</strong> Marketplace links and sponsor placements may be configured by the platform operator. Availability, prices, delivery, tracking and partner terms are controlled by the third party.</p>
         </div>
         <button onClick={() => setTermsOpen(false)} className="mt-6 w-full rounded-full bg-[#0A0A0A] px-5 py-3 text-sm font-bold text-white">{t("close")}</button>
@@ -1260,7 +1460,7 @@ export default function HomePage() {
 
   const posTab = (
     <div className="space-y-5">
-      <div className="grid gap-3 sm:grid-cols-2"><div className="rounded-2xl bg-[#0A0A0A] p-5 text-white"><p className="text-[9px] font-bold uppercase tracking-[0.18em] text-white/45">{t("todayRevenue")}</p><p className="mt-2 text-3xl font-black tabular-nums">{money(todayRevenue, language)}</p><p className="mt-2 text-[10px] text-white/45">{todaySales} items recorded today</p></div><div className="rounded-2xl border border-neutral-200 bg-white p-5"><p className="text-[9px] font-bold uppercase tracking-[0.18em] text-neutral-400">{t("totalSales")}</p><p className="mt-2 text-3xl font-black tabular-nums">{totalSales.toLocaleString()}</p><p className="mt-2 text-[10px] text-neutral-400">All-time local device log</p></div></div>
+      <div className="grid gap-3 sm:grid-cols-2"><div className="rounded-2xl bg-[#0A0A0A] p-5 text-white"><p className="text-[9px] font-bold uppercase tracking-[0.18em] text-white/45">{t("todayRevenue")}</p><p className="mt-2 text-3xl font-black tabular-nums">{money(todayRevenue, language)}</p><p className="mt-2 text-[10px] text-white/45">{todaySales} items recorded today</p></div><div className="rounded-2xl border border-neutral-200 bg-white p-5"><p className="text-[9px] font-bold uppercase tracking-[0.18em] text-neutral-400">{t("totalSales")}</p><p className="mt-2 text-3xl font-black tabular-nums">{totalSales.toLocaleString()}</p><p className="mt-2 text-[10px] text-neutral-400">All-time recorded items · local history</p></div></div>
       <div><div className="mb-3 flex items-end justify-between"><div><h2 className="text-lg font-black tracking-tight">Tap to register</h2><p className="mt-1 text-xs text-neutral-400">One tap = one sale. Prices are in USD.</p></div><span className="rounded-full bg-green-50 px-3 py-1.5 text-[9px] font-black uppercase tracking-widest text-green-700">POS READY</span></div><div className="grid gap-3 sm:grid-cols-2">{menuForSale.map((item) => <button key={item.id} onClick={() => saveSaleWithLocation(item)} className="group flex min-h-28 items-center justify-between gap-4 rounded-2xl border border-neutral-200 bg-white p-4 text-left transition hover:-translate-y-0.5 hover:border-[#FF4D00] hover:shadow-lg hover:shadow-orange-500/5 active:translate-y-0"><span className="flex min-w-0 items-center gap-3"><span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#F5F5F4] transition group-hover:bg-orange-50"><Coffee size={21} className="text-neutral-700 group-hover:text-[#FF4D00]"/></span><span className="min-w-0"><span className="block text-sm font-black leading-5">{item.name}</span><span className="mt-1 block text-[9px] font-bold uppercase tracking-widest text-neutral-400">{item.source === "HQ" ? "HQ APPROVED" : "LOCAL ITEM"}</span></span></span><span className="shrink-0 text-right"><span className="block text-xl font-black tabular-nums">{money(item.price, language)}</span><span className="mt-1 inline-flex items-center gap-1 text-[9px] font-black text-[#FF4D00]">ADD SALE <Plus size={11}/></span></span></button>)}</div></div>
       <div className="flex items-start gap-3 rounded-2xl border border-blue-100 bg-blue-50 p-4"><MapPin size={17} className="mt-0.5 shrink-0 text-blue-600"/><div><p className="text-xs font-black text-blue-900">{salesLogs.some((log) => log.location.source === "gps") ? t("gpsSynced") : t("gpsDemo")}</p><p className="mt-1 text-[10px] leading-5 text-blue-800/70">{t("gpsNote")}</p></div></div>
       <div className="rounded-2xl border border-neutral-200 bg-white p-5"><div className="flex items-center justify-between gap-3"><div className="flex items-center gap-2"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-neutral-100"><Activity size={17}/></span><div><p className="text-xs font-black">{t("sponsored")}</p><p className="text-[9px] text-neutral-400">PARTNER SLOT 01</p></div></div><span className="rounded-full bg-neutral-100 px-2.5 py-1 text-[8px] font-black uppercase tracking-widest text-neutral-400">AD SPACE</span></div><div className="mt-4 flex min-h-20 items-center justify-center rounded-xl border border-dashed border-neutral-200 bg-[#F5F5F4] px-4 text-center"><div><p className="text-xs font-bold text-neutral-500">{t("adReady")}</p><p className="mt-1 text-[9px] text-neutral-400">No ad network is loaded in this starter build.</p></div></div></div>
@@ -1280,7 +1480,7 @@ export default function HomePage() {
     <div className="space-y-5">
       <div className="rounded-[26px] bg-[#0A0A0A] p-6 text-white sm:p-8"><div className="flex items-center justify-between gap-4"><div><p className="text-[9px] font-black uppercase tracking-[0.2em] text-white/45">{t("rank")}</p><h2 className="mt-2 text-3xl font-black tracking-tight">{rank.name}</h2><p className="mt-1 text-xs text-white/50">{totalSales.toLocaleString()} lifetime items sold</p></div><div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white/10"><Crown size={30} className="text-[#FF4D00]"/></div></div><div className="mt-7"><div className="flex justify-between text-[9px] font-bold uppercase tracking-widest text-white/50"><span>{rank.name}</span><span>{rank.name === "KOVA Empire" ? "TOP TIER" : `${rank.next.toLocaleString()} items`}</span></div><div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-[#FF4D00] transition-all" style={{ width: `${rankProgress}%` }}/></div><p className="mt-2 text-[10px] text-white/40">{rank.name === "KOVA Empire" ? "Priority access to future KOVA Capital program review. Not a loan promise." : `${Math.max(0, rank.next - totalSales).toLocaleString()} more items to the next rank.`}</p></div></div>
       <div className="rounded-2xl border border-neutral-200 bg-white p-5"><div className="flex items-center justify-between"><h3 className="text-sm font-black">{t("badges")}</h3><span className="text-[10px] font-bold text-neutral-400">{badges.filter((badge) => badge.earned).length} / {badges.length} EARNED</span></div><div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">{badges.map((badge) => { const Icon = badge.icon; return <div key={badge.title} className={`rounded-2xl border p-4 ${badge.earned ? "border-orange-200 bg-orange-50" : "border-neutral-200 bg-neutral-50 opacity-60"}`}><div className={`flex h-9 w-9 items-center justify-center rounded-xl ${badge.earned ? "bg-[#FF4D00] text-white" : "bg-neutral-200 text-neutral-500"}`}><Icon size={17}/></div><p className="mt-3 text-xs font-black">{badge.title}</p><p className="mt-1 text-[9px] leading-4 text-neutral-500">{badge.description}</p><p className={`mt-2 text-[8px] font-black uppercase tracking-widest ${badge.earned ? "text-[#FF4D00]" : "text-neutral-400"}`}>{badge.earned ? "UNLOCKED" : "LOCKED"}</p></div>; })}</div></div>
-      <div className="rounded-2xl border border-neutral-200 bg-white p-5"><div className="flex items-center justify-between gap-3"><h3 className="text-sm font-black">{t("leaderboard")}</h3><span className="rounded-full bg-neutral-100 px-3 py-1.5 text-[8px] font-black uppercase tracking-widest text-neutral-400">DEMO DATA</span></div><p className="mt-1 text-[10px] text-neutral-400">{t("sampleBoard")}</p><div className="mt-4 divide-y divide-neutral-100">{[{ city: "KOVA Manila", place: "#01", sales: "5,240" }, { city: "KOVA Jakarta", place: "#02", sales: "4,880" }, { city: "KOVA Lagos", place: "#04", sales: "4,120" }, { city: `KOVA ${profile?.cityCountry.split(",")[0] || "Your City"}`, place: "#09", sales: totalSales.toLocaleString(), own: true }].map((row) => <div key={row.city} className={`flex items-center gap-3 py-3 ${row.own ? "font-black" : ""}`}><span className="w-8 text-xs font-black text-neutral-300">{row.place}</span><span className="flex-1 text-xs">{row.city}{row.own ? <span className="ml-2 rounded-full bg-orange-50 px-2 py-1 text-[8px] font-black text-[#FF4D00]">YOU</span> : null}</span><span className="text-xs tabular-nums text-neutral-500">{row.sales} sales</span></div>)}</div><p className="mt-2 text-[9px] leading-4 text-neutral-400">Sample entries are illustrative. A real global leaderboard requires a backend, verified store identities and anti-fraud controls.</p></div>
+      <div className="rounded-2xl border border-neutral-200 bg-white p-5"><div className="flex items-center justify-between gap-3"><h3 className="text-sm font-black">{t("leaderboard")}</h3><span className={`rounded-full px-3 py-1.5 text-[8px] font-black uppercase tracking-widest ${backendStatus === "connected" ? "bg-green-50 text-green-700" : "bg-neutral-100 text-neutral-500"}`}>{backendStatus === "connected" ? "LIVE HQ DATA" : "LIVE DATA PENDING"}</span></div><p className="mt-1 text-[10px] text-neutral-400">Live city aggregates from Supabase, supplemented by clearly marked illustrative benchmarks.</p><div className="mt-4 divide-y divide-neutral-100">{mergedLeaderboard.map((row, index) => <div key={row.cityKey} className={`flex items-center gap-3 py-3 ${row.own ? "font-black" : ""}`}><span className="w-8 text-xs font-black text-neutral-300">#{String(index + 1).padStart(2, "0")}</span><span className="flex-1 text-xs">{row.city}{row.own ? <span className="ml-2 rounded-full bg-orange-50 px-2 py-1 text-[8px] font-black text-[#FF4D00]">YOU</span> : null}<span className={`ml-2 rounded-full px-1.5 py-0.5 text-[7px] font-black ${row.live ? "bg-green-50 text-green-700" : "bg-neutral-100 text-neutral-400"}`}>{row.live ? "LIVE" : "BENCHMARK"}</span></span><span className="text-xs tabular-nums text-neutral-500">{row.sales.toLocaleString()} sales</span></div>)}</div>{backendMessage && <p className="mt-2 text-[9px] text-amber-700">Supabase: {backendMessage}</p>}<p className="mt-2 text-[9px] leading-4 text-neutral-400">Benchmark locations are examples, not verified KOVA stores. Live totals are city-wide, not per-vendor rankings.</p></div>
     </div>
   );
 
@@ -1301,7 +1501,8 @@ export default function HomePage() {
   const ownerApp = (
     <main className="min-h-[calc(100vh-76px)] bg-[#F5F5F4] px-4 py-6 pb-32 sm:px-6 sm:py-9 lg:px-8">
       <div className="mx-auto max-w-6xl">
-        <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><div className="flex items-center gap-2"><span className="rounded-full bg-[#0A0A0A] px-3 py-1.5 text-[9px] font-black uppercase tracking-[0.18em] text-white">OWNER HQ</span><span className="inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-widest text-neutral-400"><span className="h-1.5 w-1.5 rounded-full bg-green-500"/> LOCAL MODE</span></div><h1 className="mt-3 text-3xl font-black tracking-[-0.04em] text-[#0A0A0A]">{t("goodDay")}, {profile?.fullName?.split(" ")[0] || "partner"}.</h1><p className="mt-1 text-xs text-neutral-500">{profile?.track} <span className="mx-1 text-neutral-300">/</span> {profile?.cityCountry}</p></div><div className="flex items-center gap-2"><div className="rounded-2xl border border-neutral-200 bg-white px-4 py-3"><p className="text-[8px] font-bold uppercase tracking-widest text-neutral-400">YOUR STORE ID</p><p className="mt-1 text-xs font-black">{profile?.refCode}</p></div><button onClick={() => setView("landing")} className="rounded-full border border-neutral-200 bg-white px-4 py-3 text-[10px] font-bold text-neutral-500 hover:text-black">Public page</button></div></div>
+        <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><div className="flex items-center gap-2"><span className="rounded-full bg-[#0A0A0A] px-3 py-1.5 text-[9px] font-black uppercase tracking-[0.18em] text-white">OWNER HQ</span><span className={`inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-widest ${backendStatus === "connected" ? "text-green-700" : "text-amber-600"}`}><span className={`h-1.5 w-1.5 rounded-full ${backendStatus === "connected" ? "bg-green-500" : "bg-amber-500"}`}/> {backendStatus === "connected" ? "SUPABASE HQ SYNC" : backendStatus === "checking" ? "CONNECTING HQ" : "HQ SYNC ISSUE"}</span></div><h1 className="mt-3 text-3xl font-black tracking-[-0.04em] text-[#0A0A0A]">{t("goodDay")}, {profile?.fullName?.split(" ")[0] || "partner"}.</h1><p className="mt-1 text-xs text-neutral-500">{profile?.track} <span className="mx-1 text-neutral-300">/</span> {profile?.cityCountry}</p></div><div className="flex flex-wrap items-center gap-2"><div className="rounded-2xl border border-neutral-200 bg-white px-4 py-3"><p className="text-[8px] font-bold uppercase tracking-widest text-neutral-400">YOUR STORE ID</p><p className="mt-1 text-xs font-black">{profile?.refCode}</p></div><button onClick={handleInstall} className="inline-flex items-center gap-2 rounded-full bg-[#FF4D00] px-4 py-3 text-[10px] font-black text-white hover:bg-[#e74400] disabled:opacity-60" disabled={isInstalled}>{isInstalled ? "✓ KOVA Installed" : <><span className="sm:hidden">📲 Install</span><span className="hidden sm:inline">📲 Install KOVA App to Home Screen</span></>}</button><button onClick={() => setView("landing")} className="rounded-full border border-neutral-200 bg-white px-4 py-3 text-[10px] font-bold text-neutral-500 hover:text-black">Public page</button></div></div>
+        {installHelpOpen && <div className="mb-5 rounded-2xl border border-neutral-200 bg-white p-5"><div className="flex items-start justify-between gap-3"><div><p className="text-sm font-black">Install KOVA on your home screen</p><p className="mt-2 text-xs leading-5 text-neutral-600">iPhone / iPad: open this site in Safari, tap the Share icon, then choose “Add to Home Screen”. Android: open the browser menu and choose “Install app” or “Add to Home screen”. If the install option is unavailable, use the latest browser and make sure the site is served over HTTPS.</p></div><button onClick={() => setInstallHelpOpen(false)} aria-label="Close install instructions" className="rounded-full p-2 text-neutral-400 hover:bg-neutral-100"><X size={16}/></button></div></div>}
         {!unlocked ? <>{onboardingPage}</> : <>
           <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">{[{ label: t("todayRevenue"), value: money(todayRevenue, language), icon: CircleDollarSign }, { label: t("totalSales"), value: totalSales.toLocaleString(), icon: ShoppingBag }, { label: t("reserve"), value: money(restockReserve, language), icon: Wallet }, { label: "KOVA RANK", value: rank.name, icon: Trophy }].map((item) => { const Icon = item.icon; return <div key={item.label} className="rounded-2xl border border-neutral-200 bg-white p-4"><div className="flex items-center justify-between"><span className="text-[8px] font-black uppercase tracking-widest text-neutral-400">{item.label}</span><Icon size={15} className="text-neutral-400"/></div><p className="mt-2 truncate text-lg font-black tracking-tight">{item.value}</p></div>; })}</div>
           <div className="grid gap-5 lg:grid-cols-[1fr_280px]">

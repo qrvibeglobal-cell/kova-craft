@@ -3,10 +3,23 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "KOVA CRAFT — Good Days Start Here.",
-  description: "A free KOVA CRAFT starter brand license and local-first street store manager.",
+  description: "The free KOVA CRAFT owner app for street-side businesses.",
   applicationName: "KOVA CRAFT",
   manifest: "/manifest.webmanifest",
-  icons: { icon: "/kova-logo.png", apple: "/kova-logo.png" },
+  appleWebApp: {
+    capable: true,
+    title: "KOVA",
+    statusBarStyle: "black-translucent",
+  },
+  formatDetection: { telephone: false },
+  icons: {
+    icon: [{ url: "/kova-logo.png", type: "image/png" }],
+    apple: [{ url: "/kova-logo.png", type: "image/png" }],
+  },
+  other: {
+    "mobile-web-app-capable": "yes",
+    "apple-mobile-web-app-title": "KOVA",
+  },
 };
 
 export const viewport: Viewport = {

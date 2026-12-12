@@ -1,43 +1,49 @@
-# KOVA CRAFT — Free Starter Platform
+# KOVA CRAFT — Free Owner Platform
 
-A Next.js App Router + Tailwind starter for the KOVA CRAFT $0 brand-license concept. The interface includes a public landing page, profit simulator, four-language labels (EN / ES / ID / FR), registration, a 72-hour onboarding flow, printable files, and a four-tab owner manager.
+Next.js App Router + Tailwind owner experience with Supabase registration, proof-photo storage, POS sales sync, aggregated city leaderboard and PWA installation support.
 
 ## Deploy with GitHub + Vercel
 
-1. Create a new GitHub repository and upload the contents of this folder (keep the `app/` and `public/` folders at the repository root).
-2. In Vercel, import the repository. Framework preset: **Next.js**. Build command: `next build` (default). Output directory: leave the default.
-3. Deploy. No environment variables are required for the demo.
+1. Upload the contents of this project folder to a GitHub repository.
+2. In Supabase, open **SQL Editor** and run [`supabase/setup.sql`](./supabase/setup.sql).
+3. The browser client includes the supplied Supabase project URL and publishable key as requested fallbacks. For deployment, also add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in Vercel Project Settings → Environment Variables.
+4. Import the repository into Vercel and deploy using the Next.js preset. Use Node.js 20.9+.
+5. Serve the app over HTTPS for service-worker registration and PWA installation. The app registers `public/sw.js` automatically.
 
-The project is intentionally a browser-only prototype. It has no database, server-side authentication, admin console, transaction settlement, anti-fraud checks or server sync. Registration, mission status, image proof, menu, sales and demo referral counts are stored in the browser's `localStorage`. Clearing browser data removes them. This is not ready to store real vendors' personal data or support a 1,000,000-store production network until a secure backend and privacy controls are added.
+## Supabase integration
+
+- Registration calls `public.register_owner(...)` and stores the returned UUID in `localStorage`.
+- Proof uploads are resized/compressed in the browser and saved to `owners.proof_image_data`.
+- POS taps immediately update the local UI, then insert `owner_id`, `city_country`, `item_name`, `amount`, `latitude` and `longitude` into `sales_logs` after the browser's location result (or timeout).
+- The leaderboard calls `public.get_global_leaderboard()` for city-level aggregated totals. Demo benchmark locations are clearly labelled as benchmarks rather than real stores.
+- No service-role key is used in the browser.
+
+### Security warning
+
+The requested frictionless setup uses anonymous policies. A browser-stored UUID is not an authenticated identity: anyone with the public publishable key can register and submit sales, and anyone who obtains a UUID may update the limited proof/mission columns for that owner. Raw `owners` and `sales_logs` rows are not publicly readable; the leaderboard RPC returns only city-level aggregates. Before relying on this data for funding, ranking incentives or financial decisions, add Supabase Auth or owner-specific access tokens, anti-abuse controls, data validation and a retention policy. Never expose a Supabase service-role key in a Next.js client bundle.
+
+## PWA / Add to Home Screen
+
+- `public/manifest.webmanifest` defines KOVA CRAFT as a standalone app.
+- `app/layout.tsx` includes manifest, theme, Apple Web App and icon metadata.
+- `public/sw.js` caches the app shell and same-origin assets for basic offline fallback. Supabase and other external requests are never cached.
+- Android browsers supporting `beforeinstallprompt` receive a native install prompt. On iPhone/iPad, the app shows Safari → Share → Add to Home Screen instructions.
 
 ## Optional wholesale affiliate links
 
-Set these Vercel **Project → Settings → Environment Variables** to your approved tracked partner URLs, then redeploy:
+Set these Vercel variables to approved tracked destinations:
 
 - `NEXT_PUBLIC_SHOPEE_WHOLESALE_URL`
 - `NEXT_PUBLIC_LAZADA_WHOLESALE_URL`
 - `NEXT_PUBLIC_JUMIA_WHOLESALE_URL`
 
-Without these variables, buttons open the public marketplace homepages. They are not affiliate-tracked by default.
-
-## Optional advertising
-
-The POS screen contains a reserved sponsor/ad placement. No AdSense script or sponsor network is active. Add only your verified publisher script and consent / privacy disclosures when your publisher account and legal requirements are ready.
-
 ## Printable starter pack
 
-- `public/print/01_KOVA_Stickers_A4.pdf` — A4 sheet with 12 circular logo stickers.
-- `public/print/02_KOVA_Apron_Logo.png` — high-resolution logo artwork for apron printing.
-- `public/print/03_KOVA_Stall_Banner.pdf` — A3 landscape banner artwork.
-- `public/print/04_KOVA_72H_Playbook.pdf` — three-page field playbook.
+- `public/print/01_KOVA_Stickers_A4.pdf`
+- `public/print/02_KOVA_Apron_Logo.png`
+- `public/print/03_KOVA_Stall_Banner.pdf`
+- `public/print/04_KOVA_72H_Playbook.pdf`
 
-Print at 100% scale and confirm dimensions with your local print shop. The approximate $5 print spend shown in the interface is an estimate, not a guaranteed local price.
+## Remaining product boundaries
 
-## Important product notes
-
-- The owner app is gated behind the three missions. The demo fast-pass is visible only for testing.
-- GPS is requested by the browser when a sale is logged. If permission is denied or unavailable, a clearly marked demo fallback coordinate is recorded locally. Location is not uploaded to a server.
-- The Coach tab uses translated, deterministic templates based on the saved revenue figures; it is not connected to an LLM or external AI API. The 30% reserve is a simple planning rule. The displayed remaining amount is an estimate, not an accounting or tax calculation.
-- Leaderboard entries are sample data, not a live global ranking.
-- The future KOVA Capital wording is not a loan commitment, offer or guarantee of access to credit.
-- Owners remain responsible for food hygiene, permits, allergens, product safety, taxes and local vending rules.
+The Coach remains localized rule-based copy, not an external AI API. Local menu selections, onboarding UI state and local sales summaries remain browser-side; the backend integration syncs owner rows, proof images, POS sales and leaderboard aggregates. The current schema has a single overall `mission_completed` flag, not a full per-mission event history. GPS is only shared after the browser permission flow; denied/unsupported permission sends null coordinates. The sample leaderboard benchmarks are illustrative.
