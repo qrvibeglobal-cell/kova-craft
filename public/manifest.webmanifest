@@ -1,0 +1,12 @@
+{
+  "name": "KOVA CRAFT Owner App",
+  "short_name": "KOVA",
+  "description": "KOVA CRAFT street store manager",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#FFFFFF",
+  "theme_color": "#0A0A0A",
+  "icons": [
+    { "src": "/kova-logo.png", "sizes": "any", "type": "image/png", "purpose": "any maskable" }
+  ]
+}
