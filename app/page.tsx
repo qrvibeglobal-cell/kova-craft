@@ -83,10 +83,29 @@ type SaleLog = {
   location: {
     latitude: number | null;
     longitude: number | null;
-    source: "gps" | "mock" | "unavailable";
+    source: "gps" | "unavailable";
   };
 };
 type LeaderboardEntry = { city_country: string; sales_total: number | string; sales_count: number | string };
+type ExpenseRecord = { id: string; amount: number; createdAt: string; dateKey: string };
+type ConsultationDraft = {
+  storeId: string;
+  ownerName: string;
+  cityCountry: string;
+  contact: string;
+  averageDailySales: string;
+  primaryChallenge: string;
+  message: string;
+};
+type AcademyGuide = {
+  tag: string;
+  title: string;
+  summary: string;
+  steps: string[];
+  formula: string;
+  margin: string;
+  checklist: string[];
+};
 type InstallPromptEvent = Event & { prompt: () => Promise<void>; userChoice: Promise<{ outcome: "accepted" | "dismissed"; platform: string }> };
 type MissionState = {
   mission1: boolean;
@@ -95,7 +114,6 @@ type MissionState = {
   recipes: string[];
   customItem: { name: string; cost: number; price: number };
   mission3: boolean;
-  demoPass: boolean;
 };
 
 const STORAGE = {
@@ -105,7 +123,8 @@ const STORAGE = {
   missions: "kova.missions.v1",
   sales: "kova.sales.v1",
   menu: "kova.menu.v1",
-  invites: "kova.invites.v1",
+  expenses: "kova.expenses.v1",
+  reservePercent: "kova.reserve-percent.v1",
   simulatorItems: "kova.simulator.items.v1",
   simulatorPrice: "kova.simulator.price.v1",
   activeTab: "kova.activeTab.v1",
@@ -118,7 +137,6 @@ const DEFAULT_MISSIONS: MissionState = {
   recipes: [],
   customItem: { name: "", cost: 0, price: 0 },
   mission3: false,
-  demoPass: false,
 };
 
 const RECIPES: MenuItem[] = [
@@ -187,7 +205,6 @@ const COPY: Record<Language, Record<string, string>> = {
     highTrafficSub: "Look for commuter routes, office clusters, campuses and market entrances. Check local vending rules before trading.",
     firstTenRevenue: "Total revenue from your first 10 sales ($)",
     logFirstTen: "Log my first 10 sales",
-    fastPass: "Demo Fast-Pass (Skip for Testing)",
     locked: "AI Store Manager locked",
     lockedSub: "Finish the 72-hour HQ missions to open all four tools.",
     pos: "POS",
@@ -197,10 +214,7 @@ const COPY: Record<Language, Record<string, string>> = {
     todayRevenue: "Today's revenue",
     totalSales: "Total items sold",
     gpsSynced: "HQ GPS Hotspot Synced",
-    gpsDemo: "Demo location fallback saved",
-    gpsNote: "Your browser asks permission when you record a sale. Coordinates, when available, are attached to the Supabase sales record. If declined, the sale syncs without coordinates.",
     sponsored: "Sponsored partner banner",
-    adReady: "Reserved space for a future verified sponsor or ad placement.",
     reserve: "30% restock reserve",
     safeProfit: "Safe take-home estimate",
     coachTitle: "Your store partner",
@@ -209,7 +223,6 @@ const COPY: Record<Language, Record<string, string>> = {
     rank: "Your KOVA rank",
     badges: "Achievement badges",
     leaderboard: "Global & country leaderboard",
-    sampleBoard: "Sample board · not live rankings",
     inviteTitle: "Grow the KOVA street network",
     inviteText: "Invite 3 friends to launch free KOVA stalls and unlock the Gold Ambassador Badge + priority review for future programs.",
     copyLink: "Copy invite link",
@@ -217,7 +230,7 @@ const COPY: Record<Language, Record<string, string>> = {
     academy: "1-minute street academy",
     menuSaved: "Menu saved",
     profileMissing: "Register a free owner profile to continue.",
-    localData: "Owner profile, proof photo and POS transactions sync to Supabase. Local settings and display history remain on this browser; this public-key demo does not provide verified sign-in.",
+    localData: "Owner profile, compressed verification photo and POS records are synchronized with KOVA HQ. Local operating preferences remain on this device.",
     legal: "Terms & brand mandate",
     close: "Close",
     salesLogged: "Sale logged",
@@ -284,7 +297,6 @@ const COPY: Record<Language, Record<string, string>> = {
     highTrafficSub: "Busca rutas de viajeros, oficinas, campus y mercados. Comprueba las normas locales.",
     firstTenRevenue: "Ingresos totales de tus primeras 10 ventas ($)",
     logFirstTen: "Registrar mis primeras 10 ventas",
-    fastPass: "Acceso rápido de demostración (omitir pruebas)",
     locked: "AI Store Manager bloqueado",
     lockedSub: "Completa las misiones de HQ para abrir las cuatro herramientas.",
     pos: "TPV",
@@ -294,10 +306,7 @@ const COPY: Record<Language, Record<string, string>> = {
     todayRevenue: "Ingresos de hoy",
     totalSales: "Artículos vendidos",
     gpsSynced: "Punto GPS de HQ sincronizado",
-    gpsDemo: "Guardada ubicación de demostración",
-    gpsNote: "El navegador solicita permiso de ubicación al registrar una venta. Si lo rechazas, se guarda una ubicación de demostración identificada. Los datos permanecen en este dispositivo.",
     sponsored: "Anuncio de socio patrocinador",
-    adReady: "Espacio reservado para un patrocinador verificado o anuncio futuro.",
     reserve: "Reserva del 30% para reposición",
     safeProfit: "Estimación segura para llevar a casa",
     coachTitle: "Tu socio de tienda",
@@ -306,7 +315,6 @@ const COPY: Record<Language, Record<string, string>> = {
     rank: "Tu rango KOVA",
     badges: "Insignias de logros",
     leaderboard: "Clasificación global y nacional",
-    sampleBoard: "Tabla de ejemplo · no son datos en vivo",
     inviteTitle: "Haz crecer la red KOVA",
     inviteText: "Invita a 3 amigos a abrir puestos KOVA gratis y desbloquea la insignia Gold Ambassador y revisión prioritaria para futuros programas.",
     copyLink: "Copiar enlace de invitación",
@@ -381,7 +389,6 @@ const COPY: Record<Language, Record<string, string>> = {
     highTrafficSub: "Cari jalur komuter, kantor, kampus, dan pintu pasar. Periksa aturan pedagang lokal.",
     firstTenRevenue: "Total pendapatan dari 10 penjualan pertama ($)",
     logFirstTen: "Catat 10 penjualan pertama saya",
-    fastPass: "Akses Cepat Demo (Lewati untuk Pengujian)",
     locked: "AI Store Manager terkunci",
     lockedSub: "Selesaikan misi HQ untuk membuka keempat alat.",
     pos: "KASIR",
@@ -391,10 +398,7 @@ const COPY: Record<Language, Record<string, string>> = {
     todayRevenue: "Pendapatan hari ini",
     totalSales: "Total barang terjual",
     gpsSynced: "Hotspot GPS HQ tersinkron",
-    gpsDemo: "Lokasi demo disimpan",
-    gpsNote: "Browser meminta izin lokasi saat Anda mencatat penjualan. Jika ditolak, lokasi demo yang diberi label akan disimpan. Data tetap di perangkat ini.",
     sponsored: "Banner mitra sponsor",
-    adReady: "Ruang untuk sponsor terverifikasi atau iklan di masa depan.",
     reserve: "Cadangan stok ulang 30%",
     safeProfit: "Estimasi uang aman dibawa pulang",
     coachTitle: "Mitra toko Anda",
@@ -403,7 +407,6 @@ const COPY: Record<Language, Record<string, string>> = {
     rank: "Peringkat KOVA Anda",
     badges: "Lencana pencapaian",
     leaderboard: "Papan peringkat global & negara",
-    sampleBoard: "Papan contoh · bukan peringkat langsung",
     inviteTitle: "Kembangkan jaringan KOVA",
     inviteText: "Ajak 3 teman membuka kios KOVA gratis dan dapatkan lencana Gold Ambassador serta tinjauan prioritas untuk program mendatang.",
     copyLink: "Salin tautan undangan",
@@ -411,7 +414,7 @@ const COPY: Record<Language, Record<string, string>> = {
     academy: "Akademi jalanan 1 menit",
     menuSaved: "Menu tersimpan",
     profileMissing: "Daftarkan profil pemilik gratis untuk melanjutkan.",
-    localData: "Profil pemilik, foto bukti, dan transaksi POS disinkronkan ke Supabase. Pengaturan lokal tetap di browser; versi ini belum menyediakan login terverifikasi.",
+    localData: "Profil pemilik, foto verifikasi, dan transaksi POS disinkronkan dengan KOVA HQ. Preferensi operasional tetap tersimpan di perangkat ini.",
     legal: "Ketentuan & mandat merek",
     close: "Tutup",
     salesLogged: "Penjualan dicatat",
@@ -478,7 +481,6 @@ const COPY: Record<Language, Record<string, string>> = {
     highTrafficSub: "Ciblez les trajets domicile-travail, bureaux, campus et entrées de marché. Vérifiez les règles locales.",
     firstTenRevenue: "Chiffre d'affaires total des 10 premières ventes ($)",
     logFirstTen: "Enregistrer mes 10 premières ventes",
-    fastPass: "Accès démo rapide (ignorer pour tester)",
     locked: "AI Store Manager verrouillé",
     lockedSub: "Terminez les missions HQ pour ouvrir les quatre outils.",
     pos: "CAISSE",
@@ -488,10 +490,7 @@ const COPY: Record<Language, Record<string, string>> = {
     todayRevenue: "Chiffre d'affaires du jour",
     totalSales: "Total des articles vendus",
     gpsSynced: "Point GPS HQ synchronisé",
-    gpsDemo: "Emplacement de démonstration enregistré",
-    gpsNote: "Le navigateur demande l'accès à la localisation lors de l'enregistrement d'une vente. En cas de refus, un emplacement de démonstration clairement indiqué est enregistré. Les données restent sur cet appareil.",
     sponsored: "Bannière de partenaire sponsorisé",
-    adReady: "Espace réservé à un futur sponsor vérifié ou à une annonce.",
     reserve: "Réserve de réapprovisionnement de 30 %",
     safeProfit: "Estimation du bénéfice disponible",
     coachTitle: "Votre partenaire de boutique",
@@ -500,7 +499,6 @@ const COPY: Record<Language, Record<string, string>> = {
     rank: "Votre rang KOVA",
     badges: "Badges de réussite",
     leaderboard: "Classement mondial et national",
-    sampleBoard: "Tableau exemple · classement non réel",
     inviteTitle: "Développez le réseau KOVA",
     inviteText: "Invitez 3 amis à ouvrir gratuitement un stand KOVA et débloquez le badge Gold Ambassador ainsi qu'un examen prioritaire des futurs programmes.",
     copyLink: "Copier le lien d'invitation",
@@ -508,7 +506,7 @@ const COPY: Record<Language, Record<string, string>> = {
     academy: "Académie de rue en 1 minute",
     menuSaved: "Menu enregistré",
     profileMissing: "Créez un profil vendeur gratuit pour continuer.",
-    localData: "Le profil, la photo de preuve et les ventes POS sont synchronisés avec Supabase. Les réglages restent dans ce navigateur ; cette version ne comprend pas de connexion vérifiée.",
+    localData: "Le profil, la photo de vérification et les ventes POS sont synchronisés avec KOVA HQ. Les préférences locales restent sur cet appareil.",
     legal: "Conditions et mandat de marque",
     close: "Fermer",
     salesLogged: "Vente enregistrée",
@@ -516,6 +514,360 @@ const COPY: Record<Language, Record<string, string>> = {
     download: "Télécharger",
     copyPrintSpecs: "Copier la liste d’impression",
   },
+};
+
+
+const EXTRA_COPY: Record<Language, Record<string, string>> = {
+  EN: {
+    consultTitle: "KOVA CONSULTING — Direct HQ Advisory",
+    consultSubtitle: "Share your store challenge. A KOVA HQ advisor will review your request.",
+    consultStoreId: "Store ID", consultOwner: "Owner name", consultCity: "City & country",
+    consultContact: "WhatsApp / Telegram contact", consultAverage: "Current average daily sales ($)",
+    consultChallenge: "Primary challenge", consultMessage: "Detailed question / message",
+    consultSubmit: "Send Request to KOVA Consulting HQ",
+    consultSending: "Sending request…", consultSuccess: "Request received by KOVA Consulting HQ! Our advisor will message you on WhatsApp/Telegram within 24 hours.",
+    consultOpen: "Request HQ Consultation", consultQuick: "HQ Consulting",
+    consultQuickSub: "One-to-one support for sales, menu pricing and store operations.",
+    consultHeadline: "Stuck on Sales? Get 1-on-1 Strategy from KOVA HQ",
+    consultFallback: "Stuck on Sales? Get 1-on-1 Strategy from KOVA HQ",
+    consultError: "Your request could not be sent. Please check your connection and try again.",
+    cancel: "Close", reserveTarget: "Target restock reserve",
+    actualSpend: "Actual market spend today ($)", logExpense: "Log expense",
+    expenseLogged: "Expense saved for today.", todayExpenses: "Today's actual expenses",
+    trueNet: "True net cash profit", academySummary: "Practical, step-by-step field guides.",
+    academySteps: "Action steps", academyFormula: "Standard recipe / operating formula",
+    academyMargin: "Target gross margin", academyChecklist: "Opening / field checklist",
+    printAssetsTitle: "Print-Ready Brand Assets",
+    printAssetsSub: "Re-download official KOVA files whenever you need more stickers, packaging or signage.",
+    openPrintAssets: "Open print downloads", friendsJoined: "friends joined",
+    noLeaderboard: "City rankings will appear as KOVA stores record sales.",
+    close: "Close", done: "Done",
+  },
+  ES: {
+    consultTitle: "KOVA CONSULTING — Asesoría directa de HQ",
+    consultSubtitle: "Cuéntanos qué frena tu negocio. Un asesor de KOVA HQ revisará tu solicitud.",
+    consultStoreId: "ID de tienda", consultOwner: "Nombre del propietario", consultCity: "Ciudad y país",
+    consultContact: "Contacto de WhatsApp / Telegram", consultAverage: "Ventas diarias promedio actuales ($)",
+    consultChallenge: "Desafío principal", consultMessage: "Pregunta detallada / mensaje",
+    consultSubmit: "Enviar solicitud a KOVA Consulting HQ",
+    consultSending: "Enviando solicitud…", consultSuccess: "¡KOVA Consulting HQ recibió tu solicitud! Nuestro asesor te escribirá por WhatsApp/Telegram en un plazo de 24 horas.",
+    consultOpen: "Solicitar asesoría de HQ", consultQuick: "Asesoría HQ",
+    consultQuickSub: "Apoyo individual en ventas, precios del menú y operaciones.",
+    consultHeadline: "¿Ventas estancadas? Recibe estrategia personalizada de KOVA HQ",
+    consultFallback: "¿Ventas estancadas? Recibe estrategia personalizada de KOVA HQ",
+    consultError: "No se pudo enviar la solicitud. Comprueba tu conexión e inténtalo de nuevo.",
+    cancel: "Cerrar", reserveTarget: "Objetivo de reserva para reposición",
+    actualSpend: "Gasto real de mercado hoy ($)", logExpense: "Registrar gasto",
+    expenseLogged: "Gasto guardado para hoy.", todayExpenses: "Gastos reales de hoy",
+    trueNet: "Beneficio neto real en efectivo", academySummary: "Guías prácticas paso a paso.",
+    academySteps: "Pasos de acción", academyFormula: "Receta / fórmula operativa",
+    academyMargin: "Margen bruto objetivo", academyChecklist: "Lista de apertura / trabajo",
+    printAssetsTitle: "Materiales de marca listos para imprimir",
+    printAssetsSub: "Vuelve a descargar los archivos oficiales cuando necesites más adhesivos, envases o carteles.",
+    openPrintAssets: "Abrir descargas", friendsJoined: "amigos registrados",
+    noLeaderboard: "Las clasificaciones aparecerán cuando las tiendas KOVA registren ventas.",
+    close: "Cerrar", done: "Listo",
+  },
+  ID: {
+    consultTitle: "KOVA CONSULTING — Konsultasi Langsung HQ",
+    consultSubtitle: "Ceritakan kendala toko Anda. Penasihat KOVA HQ akan meninjau permintaan Anda.",
+    consultStoreId: "ID toko", consultOwner: "Nama pemilik", consultCity: "Kota & negara",
+    consultContact: "Kontak WhatsApp / Telegram", consultAverage: "Rata-rata penjualan harian saat ini ($)",
+    consultChallenge: "Tantangan utama", consultMessage: "Pertanyaan / pesan terperinci",
+    consultSubmit: "Kirim permintaan ke KOVA Consulting HQ",
+    consultSending: "Mengirim permintaan…", consultSuccess: "Permintaan diterima oleh KOVA Consulting HQ! Penasihat kami akan menghubungi Anda melalui WhatsApp/Telegram dalam 24 jam.",
+    consultOpen: "Minta Konsultasi HQ", consultQuick: "Konsultasi HQ",
+    consultQuickSub: "Dukungan langsung untuk penjualan, harga menu, dan operasional toko.",
+    consultHeadline: "Penjualan tersendat? Minta strategi 1-on-1 dari KOVA HQ",
+    consultFallback: "Penjualan tersendat? Minta strategi 1-on-1 dari KOVA HQ",
+    consultError: "Permintaan tidak dapat dikirim. Periksa koneksi dan coba lagi.",
+    cancel: "Tutup", reserveTarget: "Target cadangan restok",
+    actualSpend: "Pengeluaran pasar aktual hari ini ($)", logExpense: "Catat pengeluaran",
+    expenseLogged: "Pengeluaran disimpan untuk hari ini.", todayExpenses: "Pengeluaran aktual hari ini",
+    trueNet: "Laba kas bersih sebenarnya", academySummary: "Panduan lapangan praktis langkah demi langkah.",
+    academySteps: "Langkah tindakan", academyFormula: "Resep / rumus operasional standar",
+    academyMargin: "Target margin kotor", academyChecklist: "Daftar periksa pembukaan / lapangan",
+    printAssetsTitle: "Aset Merek Siap Cetak",
+    printAssetsSub: "Unduh kembali file resmi KOVA kapan pun Anda membutuhkan stiker, kemasan, atau papan baru.",
+    openPrintAssets: "Buka unduhan cetak", friendsJoined: "teman bergabung",
+    noLeaderboard: "Peringkat kota akan muncul saat toko KOVA mencatat penjualan.",
+    close: "Tutup", done: "Selesai",
+  },
+  FR: {
+    consultTitle: "KOVA CONSULTING — Conseil direct du siège",
+    consultSubtitle: "Expliquez le défi de votre boutique. Un conseiller KOVA HQ examinera votre demande.",
+    consultStoreId: "Identifiant du magasin", consultOwner: "Nom du propriétaire", consultCity: "Ville et pays",
+    consultContact: "Contact WhatsApp / Telegram", consultAverage: "Ventes quotidiennes moyennes actuelles ($)",
+    consultChallenge: "Défi principal", consultMessage: "Question détaillée / message",
+    consultSubmit: "Envoyer la demande à KOVA Consulting HQ",
+    consultSending: "Envoi de la demande…", consultSuccess: "Demande reçue par KOVA Consulting HQ ! Notre conseiller vous contactera sur WhatsApp/Telegram sous 24 heures.",
+    consultOpen: "Demander un conseil HQ", consultQuick: "Conseil HQ",
+    consultQuickSub: "Accompagnement individuel sur les ventes, les prix du menu et les opérations.",
+    consultHeadline: "Les ventes stagnent ? Demandez une stratégie individuelle à KOVA HQ",
+    consultFallback: "Les ventes stagnent ? Demandez une stratégie individuelle à KOVA HQ",
+    consultError: "Votre demande n'a pas pu être envoyée. Vérifiez votre connexion et réessayez.",
+    cancel: "Fermer", reserveTarget: "Objectif de réserve de réapprovisionnement",
+    actualSpend: "Dépenses réelles du marché aujourd'hui ($)", logExpense: "Enregistrer la dépense",
+    expenseLogged: "Dépense enregistrée pour aujourd'hui.", todayExpenses: "Dépenses réelles du jour",
+    trueNet: "Trésorerie nette réelle", academySummary: "Guides pratiques détaillés, étape par étape.",
+    academySteps: "Étapes à suivre", academyFormula: "Recette / méthode opérationnelle",
+    academyMargin: "Marge brute cible", academyChecklist: "Liste de contrôle d'ouverture / terrain",
+    printAssetsTitle: "Supports de marque prêts à imprimer",
+    printAssetsSub: "Téléchargez à nouveau les fichiers officiels KOVA à tout moment pour renouveler vos autocollants, emballages et panneaux.",
+    openPrintAssets: "Ouvrir les téléchargements", friendsJoined: "amis inscrits",
+    noLeaderboard: "Le classement des villes apparaîtra lorsque les boutiques KOVA enregistreront des ventes.",
+    close: "Fermer", done: "Terminé",
+  },
+};
+
+const CONSULT_CHALLENGES: Record<Language, { value: string; label: string }[]> = {
+  EN: [
+    { value: "Low Foot Traffic / Location", label: "1. Low Foot Traffic / Location" },
+    { value: "Menu Pricing & Profit Margin", label: "2. Menu Pricing & Profit Margin" },
+    { value: "High Ingredient Costs", label: "3. High Ingredient Costs" },
+    { value: "Scaling to a 2nd KOVA Stall", label: "4. Scaling to a 2nd KOVA Stall" },
+    { value: "Other Business Question", label: "5. Other Business Question" },
+  ],
+  ES: [
+    { value: "Low Foot Traffic / Location", label: "1. Poco tránsito / ubicación" },
+    { value: "Menu Pricing & Profit Margin", label: "2. Precios del menú y margen" },
+    { value: "High Ingredient Costs", label: "3. Costes elevados de ingredientes" },
+    { value: "Scaling to a 2nd KOVA Stall", label: "4. Abrir un segundo puesto KOVA" },
+    { value: "Other Business Question", label: "5. Otra consulta empresarial" },
+  ],
+  ID: [
+    { value: "Low Foot Traffic / Location", label: "1. Lalu lintas rendah / lokasi" },
+    { value: "Menu Pricing & Profit Margin", label: "2. Harga menu & margin laba" },
+    { value: "High Ingredient Costs", label: "3. Biaya bahan tinggi" },
+    { value: "Scaling to a 2nd KOVA Stall", label: "4. Mengembangkan stan KOVA kedua" },
+    { value: "Other Business Question", label: "5. Pertanyaan bisnis lainnya" },
+  ],
+  FR: [
+    { value: "Low Foot Traffic / Location", label: "1. Faible fréquentation / emplacement" },
+    { value: "Menu Pricing & Profit Margin", label: "2. Prix du menu et marge" },
+    { value: "High Ingredient Costs", label: "3. Coût élevé des ingrédients" },
+    { value: "Scaling to a 2nd KOVA Stall", label: "4. Développer un deuxième stand KOVA" },
+    { value: "Other Business Question", label: "5. Autre question commerciale" },
+  ],
+};
+
+const ACADEMY_GUIDES: Record<Language, AcademyGuide[]> = {
+  EN: [
+    {
+      tag: "STORE SETUP", title: "The 60-second opening routine",
+      summary: "Open a clean, safe, ready-to-sell station before the first customer arrives.",
+      steps: [
+        "0–15 sec: Wash and dry hands, sanitize the work surface, and set out a clean handwashing station.",
+        "15–30 sec: Check today's ingredient stock, packaging, lids, napkins, waste bin and safe cold / hot holding arrangements required by local food rules.",
+        "30–45 sec: Prepare a small change float, confirm the POS menu prices, and place the QR / menu where a queue can read it without blocking the pavement.",
+        "45–60 sec: Put on the clean KOVA apron, position the official logo toward customers, and check that the serving path is clear."
+      ],
+      formula: "Opening stock = forecast first 2 hours × average ingredient use per item × 1.15 safety factor. Keep chilled, hot-held and ready-to-eat food separated as required locally.",
+      margin: "Set a menu-level target of 65–72% gross margin after ingredients and disposable packaging; calculate each item from actual local invoices.",
+      checklist: ["Permit / site permission confirmed", "Handwash and sanitizing supplies ready", "Ingredients dated and stored safely", "Cash float and POS tested", "Menu, prices and KOVA branding visible"]
+    },
+    {
+      tag: "KOVA COFFEE & TEA", title: "Build a signature iced craft latte",
+      summary: "Use a repeatable 12 oz build so each drink looks and tastes consistent.",
+      steps: [
+        "Fill a 12 oz cup with 180 g of ice.",
+        "Add 60 ml of chilled espresso or strong coffee concentrate.",
+        "Add 150 ml of cold milk, then 15 ml of approved syrup. Stir or layer consistently.",
+        "Secure the lid, wipe the cup, apply the KOVA sticker and serve immediately."
+      ],
+      formula: "12 oz build: ice 180 g + coffee concentrate 60 ml + milk 150 ml + syrup 15 ml. Keep the recipe fixed; record any local milk or cup substitution.",
+      margin: "Aim for ingredient + cup + lid cost at or below 30–32% of selling price (about 68–70% gross margin). Re-cost when supplier prices change.",
+      checklist: ["Coffee batch labelled with preparation time", "Milk held at locally required safe temperature", "Dedicated clean measuring tools", "Cup / lid fit checked", "Recipe card and price visible"]
+    },
+    {
+      tag: "KOVA WRAP & ROLL", title: "Prepare a consistent crispy chicken wrap",
+      summary: "Control portion size first; a repeatable build protects food cost and customer expectations.",
+      steps: [
+        "Use one 10-inch tortilla, warmed on a clean surface.",
+        "Add 100 g of fully cooked chicken, 35 g of slaw, and 15 g of shredded lettuce.",
+        "Add 20 g of house sauce, keeping sauce away from the tortilla edge.",
+        "Fold tightly, toast if the recipe requires it, wrap in food-safe paper and serve hot."
+      ],
+      formula: "Per wrap: tortilla 1 pc + cooked chicken 100 g + slaw 35 g + lettuce 15 g + sauce 20 g + 1 food-safe wrap. Never use raw-chicken tools on ready-to-eat items.",
+      margin: "Target food + packaging cost at or below 35% of selling price (at least 65% gross margin). Weigh chicken portions; do not estimate by eye.",
+      checklist: ["Chicken cooked and held safely under local rules", "Raw / cooked tools separated", "Allergens identified and disclosed", "Portion scale available", "Wrap paper and handoff area clean"]
+    },
+    {
+      tag: "STREET SELLING", title: "Choose a profitable, permitted location",
+      summary: "Footfall matters, but legal access, visibility and safe queue flow matter just as much.",
+      steps: [
+        "Get written or clearly documented permission from the landowner / market operator and confirm local vending, food and signage permits.",
+        "At two candidate spots, count passers-by for 15 minutes in three time windows: opening, lunch peak and late afternoon.",
+        "Choose the spot with a clear line of sight, nearby natural pause points and enough room for a queue without blocking entrances, sidewalks or emergency access.",
+        "Run a short test shift, record passers-by, customer stops, sales and best-selling SKU, then compare conversion by time window."
+      ],
+      formula: "Conversion rate = transactions ÷ relevant passers-by. Track average ticket = revenue ÷ transactions. Test location and menu separately so you know what changed.",
+      margin: "Keep the same item gross-margin targets (drinks 68–72%; wraps / bites 60–68%) and reject a high-footfall site if rent or fees erase contribution.",
+      checklist: ["Permission and permits confirmed", "No blocked exits / accessible paths", "Safe weather and power / water plan", "Waste disposal and handwashing plan", "15-minute footfall counts recorded"]
+    }
+  ],
+  ES: [
+    {
+      tag: "PREPARACIÓN", title: "Rutina de apertura en 60 segundos",
+      summary: "Prepara un puesto limpio, seguro y listo antes de atender al primer cliente.",
+      steps: [
+        "0–15 s: Lava y seca las manos, desinfecta la superficie y prepara un punto para lavarse las manos.",
+        "15–30 s: Revisa ingredientes, envases, tapas, servilletas, cubo de residuos y conservación segura según las normas locales.",
+        "30–45 s: Prepara cambio, comprueba los precios del POS y coloca el menú y el QR sin bloquear el paso.",
+        "45–60 s: Ponte el delantal KOVA limpio, muestra el logotipo oficial y despeja la zona de entrega."
+      ],
+      formula: "Stock inicial = previsión de las primeras 2 horas × uso medio por artículo × factor de seguridad 1,15. Separa alimentos fríos, calientes y listos para comer según la normativa local.",
+      margin: "Objetivo por producto: margen bruto del 65–72% después de ingredientes y envases. Calcula cada coste con facturas locales reales.",
+      checklist: ["Permiso del lugar confirmado", "Lavado de manos y desinfección preparados", "Ingredientes fechados y conservados", "Caja y POS probados", "Menú, precios y marca visibles"]
+    },
+    {
+      tag: "KOVA COFFEE & TEA", title: "Prepara un latte frío artesanal",
+      summary: "Usa una receta fija de 12 oz para conseguir bebidas consistentes.",
+      steps: [
+        "Llena un vaso de 12 oz con 180 g de hielo.",
+        "Añade 60 ml de espresso frío o concentrado de café intenso.",
+        "Añade 150 ml de leche fría y 15 ml de sirope aprobado. Mezcla siempre de la misma manera.",
+        "Cierra la tapa, limpia el vaso, pega la etiqueta KOVA y sirve."
+      ],
+      formula: "Receta de 12 oz: hielo 180 g + café concentrado 60 ml + leche 150 ml + sirope 15 ml. Mantén la receta fija y registra sustituciones.",
+      margin: "Objetivo: ingredientes + vaso + tapa ≤30–32% del precio (margen bruto aproximado 68–70%). Recalcula cuando cambien los proveedores.",
+      checklist: ["Lote de café etiquetado", "Leche conservada según normas locales", "Medidores limpios", "Tapa compatible", "Receta y precio visibles"]
+    },
+    {
+      tag: "KOVA WRAP & ROLL", title: "Prepara un wrap de pollo crujiente",
+      summary: "Controla las porciones para proteger el coste y mantener la calidad.",
+      steps: [
+        "Usa una tortilla de 10 pulgadas y caliéntala en una superficie limpia.",
+        "Añade 100 g de pollo completamente cocinado, 35 g de ensalada y 15 g de lechuga.",
+        "Añade 20 g de salsa, sin acercarla al borde.",
+        "Enrolla, tuesta si corresponde, envuelve en papel apto para alimentos y sirve caliente."
+      ],
+      formula: "Por wrap: 1 tortilla + pollo cocido 100 g + ensalada 35 g + lechuga 15 g + salsa 20 g + 1 envoltorio alimentario. Separa utensilios crudos y cocinados.",
+      margin: "Objetivo: comida + envase ≤35% del precio (margen bruto mínimo 65%). Pesa el pollo.",
+      checklist: ["Pollo cocinado y conservado de forma segura", "Utensilios separados", "Alérgenos identificados", "Báscula disponible", "Zona de entrega limpia"]
+    },
+    {
+      tag: "VENTA CALLEJERA", title: "Elige una ubicación rentable y permitida",
+      summary: "El tránsito ayuda, pero también importan los permisos, la visibilidad y la circulación.",
+      steps: [
+        "Obtén permiso del propietario o gestor del mercado y confirma permisos locales de venta, alimentos y cartelería.",
+        "En dos ubicaciones, cuenta peatones durante 15 minutos en apertura, almuerzo y tarde.",
+        "Elige visibilidad clara y espacio para una cola sin bloquear entradas, aceras ni accesos de emergencia.",
+        "Haz un turno de prueba y registra peatones, paradas, ventas y producto más vendido por franja."
+      ],
+      formula: "Conversión = transacciones ÷ peatones relevantes. Ticket medio = ingresos ÷ transacciones. Cambia una variable a la vez para comparar.",
+      margin: "Mantén objetivos de margen: bebidas 68–72%; wraps y snacks 60–68%. Rechaza ubicaciones cuyos costes fijos eliminen el margen.",
+      checklist: ["Permisos confirmados", "Salidas y caminos accesibles libres", "Plan de clima, energía y agua", "Residuos e higiene previstos", "Conteos de peatones registrados"]
+    }
+  ],
+  ID: [
+    {
+      tag: "PERSIAPAN TOKO", title: "Rutinitas buka toko 60 detik",
+      summary: "Siapkan stan yang bersih, aman, dan siap melayani sebelum pelanggan pertama datang.",
+      steps: [
+        "0–15 detik: Cuci dan keringkan tangan, sanitasi meja kerja, dan siapkan area cuci tangan.",
+        "15–30 detik: Periksa stok bahan, kemasan, tutup, tisu, tempat sampah, serta penyimpanan panas/dingin sesuai aturan lokal.",
+        "30–45 detik: Siapkan uang kembalian, cek harga POS, dan pasang menu/QR tanpa menghalangi jalur pejalan kaki.",
+        "45–60 detik: Kenakan apron KOVA bersih, tampilkan logo resmi, dan pastikan jalur pelayanan tidak terhalang."
+      ],
+      formula: "Stok awal = perkiraan penjualan 2 jam pertama × pemakaian bahan rata-rata per item × faktor pengaman 1,15. Pisahkan makanan dingin, panas, dan siap saji sesuai aturan setempat.",
+      margin: "Target margin kotor per menu 65–72% setelah bahan dan kemasan. Hitung berdasarkan faktur harga lokal.",
+      checklist: ["Izin lokasi dikonfirmasi", "Peralatan cuci tangan siap", "Bahan diberi tanggal dan disimpan aman", "Uang kembalian dan POS diuji", "Menu, harga, dan merek terlihat"]
+    },
+    {
+      tag: "KOVA COFFEE & TEA", title: "Racik iced craft latte khas",
+      summary: "Gunakan resep 12 oz yang konsisten agar rasa dan tampilan selalu sama.",
+      steps: [
+        "Isi gelas 12 oz dengan 180 g es.",
+        "Tambahkan 60 ml espresso dingin atau konsentrat kopi pekat.",
+        "Tambahkan 150 ml susu dingin dan 15 ml sirup yang disetujui. Aduk atau susun dengan cara yang sama.",
+        "Tutup rapat, bersihkan gelas, tempel stiker KOVA, lalu sajikan."
+      ],
+      formula: "Resep 12 oz: es 180 g + konsentrat kopi 60 ml + susu 150 ml + sirup 15 ml. Jangan ubah takaran tanpa menghitung ulang biaya.",
+      margin: "Target biaya bahan + gelas + tutup maksimal 30–32% dari harga jual (margin kotor sekitar 68–70%). Hitung ulang saat harga pemasok berubah.",
+      checklist: ["Kopi diberi label waktu pembuatan", "Susu disimpan sesuai suhu aman lokal", "Alat takar bersih", "Tutup sesuai ukuran", "Resep dan harga terlihat"]
+    },
+    {
+      tag: "KOVA WRAP & ROLL", title: "Buat crispy chicken wrap konsisten",
+      summary: "Kendalikan ukuran porsi untuk menjaga biaya dan mutu.",
+      steps: [
+        "Gunakan satu tortilla 10 inci dan hangatkan di permukaan bersih.",
+        "Tambahkan 100 g ayam matang sempurna, 35 g slaw, dan 15 g selada.",
+        "Tambahkan 20 g saus, jangan sampai mengenai tepi tortilla.",
+        "Lipat rapat, panggang jika resep mengharuskan, bungkus dengan kertas food-safe, lalu sajikan hangat."
+      ],
+      formula: "Per wrap: 1 tortilla + ayam matang 100 g + slaw 35 g + selada 15 g + saus 20 g + 1 bungkus food-safe. Pisahkan alat untuk bahan mentah dan siap santap.",
+      margin: "Target biaya makanan + kemasan maksimal 35% dari harga jual (margin kotor minimal 65%). Timbang porsi ayam.",
+      checklist: ["Ayam matang dan disimpan aman", "Alat mentah/matang terpisah", "Alergen diketahui dan diinformasikan", "Timbangan porsi tersedia", "Area penyerahan bersih"]
+    },
+    {
+      tag: "PENJUALAN JALANAN", title: "Pilih lokasi yang ramai dan legal",
+      summary: "Arus pejalan kaki penting, tetapi izin, visibilitas, dan antrean yang aman juga penting.",
+      steps: [
+        "Dapatkan izin pemilik lahan/pengelola pasar dan cek izin berjualan, makanan, serta papan nama setempat.",
+        "Di dua lokasi, hitung orang lewat selama 15 menit saat buka, jam makan siang, dan sore.",
+        "Pilih lokasi yang mudah terlihat dan punya ruang antre tanpa menutup pintu masuk, trotoar, atau akses darurat.",
+        "Lakukan tes satu shift; catat orang lewat, yang berhenti, transaksi, dan menu terlaris per waktu."
+      ],
+      formula: "Tingkat konversi = transaksi ÷ orang lewat yang relevan. Nilai transaksi rata-rata = omzet ÷ transaksi. Ubah satu faktor setiap pengujian.",
+      margin: "Pertahankan target margin: minuman 68–72%; wrap/camilan 60–68%. Hindari biaya lokasi yang menghapus kontribusi laba.",
+      checklist: ["Izin lokasi dan usaha terkonfirmasi", "Jalur keluar dan akses kursi roda bebas", "Rencana cuaca, listrik, dan air", "Tempat sampah dan kebersihan siap", "Hitungan lalu lintas dicatat"]
+    }
+  ],
+  FR: [
+    {
+      tag: "MISE EN PLACE", title: "Routine d'ouverture en 60 secondes",
+      summary: "Préparez un stand propre, sûr et prêt à servir avant l'arrivée du premier client.",
+      steps: [
+        "0–15 s : Lavez et séchez vos mains, désinfectez le plan de travail et préparez un point de lavage des mains.",
+        "15–30 s : Vérifiez les ingrédients, emballages, couvercles, serviettes, déchets et la conservation sûre selon les règles locales.",
+        "30–45 s : Préparez la monnaie, vérifiez les prix POS et placez le menu / QR sans bloquer le passage.",
+        "45–60 s : Enfilez le tablier KOVA propre, montrez le logo officiel et dégagez le parcours de service."
+      ],
+      formula: "Stock d'ouverture = prévision des 2 premières heures × consommation moyenne par article × facteur de sécurité 1,15. Séparez les aliments froids, chauds et prêts à consommer selon les règles locales.",
+      margin: "Visez une marge brute de 65–72% par produit après ingrédients et emballages. Calculez les coûts avec les factures locales.",
+      checklist: ["Autorisation du site confirmée", "Lavage des mains et désinfection prêts", "Ingrédients datés et conservés correctement", "Fond de caisse et POS testés", "Menu, prix et marque visibles"]
+    },
+    {
+      tag: "KOVA COFFEE & TEA", title: "Préparer un latte glacé signature",
+      summary: "Utilisez une recette fixe de 12 oz pour garantir une boisson régulière.",
+      steps: [
+        "Remplissez un gobelet de 12 oz avec 180 g de glaçons.",
+        "Ajoutez 60 ml d'espresso refroidi ou de concentré de café corsé.",
+        "Ajoutez 150 ml de lait froid et 15 ml de sirop approuvé. Mélangez toujours de la même façon.",
+        "Fermez le couvercle, essuyez le gobelet, posez l'autocollant KOVA et servez."
+      ],
+      formula: "Recette 12 oz : glace 180 g + concentré café 60 ml + lait 150 ml + sirop 15 ml. Gardez les quantités constantes et recalculez chaque substitution.",
+      margin: "Visez un coût ingrédients + gobelet + couvercle ≤30–32% du prix (marge brute 68–70%). Recalculez en cas de hausse fournisseur.",
+      checklist: ["Lot de café étiqueté", "Lait conservé à la température locale requise", "Doseurs propres", "Couvercle adapté", "Recette et prix affichés"]
+    },
+    {
+      tag: "KOVA WRAP & ROLL", title: "Préparer un wrap au poulet croustillant",
+      summary: "Maîtrisez les portions pour protéger le coût et la constance du produit.",
+      steps: [
+        "Prenez une tortilla de 10 pouces et réchauffez-la sur une surface propre.",
+        "Ajoutez 100 g de poulet entièrement cuit, 35 g de salade et 15 g de laitue.",
+        "Ajoutez 20 g de sauce sans toucher le bord de la tortilla.",
+        "Roulez fermement, toastez si la recette le prévoit, emballez dans un papier alimentaire et servez chaud."
+      ],
+      formula: "Par wrap : 1 tortilla + poulet cuit 100 g + salade 35 g + laitue 15 g + sauce 20 g + 1 emballage alimentaire. Séparez les outils crus et cuits.",
+      margin: "Visez un coût aliments + emballage ≤35% du prix (marge brute minimale 65%). Pesez le poulet.",
+      checklist: ["Poulet cuit et conservé en sécurité", "Ustensiles crus / cuits séparés", "Allergènes identifiés", "Balance de portion disponible", "Zone de remise propre"]
+    },
+    {
+      tag: "VENTE DE RUE", title: "Choisir un emplacement rentable et autorisé",
+      summary: "Le passage compte, tout comme les autorisations, la visibilité et la circulation.",
+      steps: [
+        "Obtenez l'accord du propriétaire ou du gestionnaire du marché et vérifiez les autorisations locales de vente, d'alimentation et d'affichage.",
+        "Sur deux emplacements, comptez les passants pendant 15 minutes à l'ouverture, au déjeuner et en fin d'après-midi.",
+        "Choisissez une bonne visibilité et un espace de file d'attente sans bloquer entrées, trottoirs ni accès de secours.",
+        "Testez un service et notez passants, arrêts, ventes et produit principal par tranche horaire."
+      ],
+      formula: "Taux de conversion = transactions ÷ passants pertinents. Panier moyen = chiffre d'affaires ÷ transactions. Ne changez qu'un facteur à la fois.",
+      margin: "Visez une marge brute de 68–72% pour les boissons et 60–68% pour les wraps / snacks. Écartez les sites dont les frais absorbent la marge.",
+      checklist: ["Autorisations confirmées", "Sorties et cheminements accessibles dégagés", "Plan météo, énergie et eau", "Déchets et hygiène prévus", "Comptages de passage enregistrés"]
+    }
+  ]
 };
 
 const MARKET_LINKS = {
@@ -632,8 +984,20 @@ export default function HomePage() {
   const [installHelpOpen, setInstallHelpOpen] = useState(false);
   const [menuItems, setMenuItems] = useState<MenuItem[]>([]);
   const [inviteCount, setInviteCount] = useState(0);
+  const [reservePercent, setReservePercent] = useState(30);
+  const [expenseRecords, setExpenseRecords] = useState<ExpenseRecord[]>([]);
+  const [expenseInput, setExpenseInput] = useState("");
   const [registrationOpen, setRegistrationOpen] = useState(false);
   const [termsOpen, setTermsOpen] = useState(false);
+  const [consultationOpen, setConsultationOpen] = useState(false);
+  const [consultationSubmitting, setConsultationSubmitting] = useState(false);
+  const [consultationSent, setConsultationSent] = useState(false);
+  const [consultationError, setConsultationError] = useState("");
+  const [consultingBannerFailed, setConsultingBannerFailed] = useState(false);
+  const [consultationDraft, setConsultationDraft] = useState<ConsultationDraft>({
+    storeId: "", ownerName: "", cityCountry: "", contact: "",
+    averageDailySales: "0", primaryChallenge: "Low Foot Traffic / Location", message: "",
+  });
   const [notice, setNotice] = useState("");
   const [itemsPerDay, setItemsPerDay] = useState(30);
   const [pricePerItem, setPricePerItem] = useState(2.5);
@@ -642,7 +1006,8 @@ export default function HomePage() {
   const [customName, setCustomName] = useState("");
   const [customCost, setCustomCost] = useState("1");
   const [customPrice, setCustomPrice] = useState("2.5");
-  const [openLesson, setOpenLesson] = useState<number | null>(null);
+  const [academyIndex, setAcademyIndex] = useState<number | null>(null);
+  const [printAssetsOpen, setPrintAssetsOpen] = useState(false);
   const [inviteCopied, setInviteCopied] = useState(false);
   const [inviteLink, setInviteLink] = useState("https://kovacraft.app/?ref=KOVA123");
 
@@ -655,6 +1020,8 @@ export default function HomePage() {
   const [formError, setFormError] = useState("");
 
   const t = useCallback((key: string) => COPY[language][key] || COPY.EN[key] || key, [language]);
+  const x = useCallback((key: string) => EXTRA_COPY[language][key] || EXTRA_COPY.EN[key] || key, [language]);
+  const lessons = ACADEMY_GUIDES[language];
   const refreshLeaderboard = useCallback(async () => {
     const { data, error } = await supabase.rpc("get_global_leaderboard");
     if (error) {
@@ -666,6 +1033,20 @@ export default function HomePage() {
     setBackendStatus("connected");
     setBackendMessage("");
   }, []);
+
+  const refreshReferralCount = useCallback(async () => {
+    if (!profile?.refCode) return;
+    const { count, error } = await supabase
+      .from("owners")
+      .select("id", { count: "exact", head: true })
+      .eq("referral_code", profile.refCode)
+      .eq("mission_completed", true);
+    if (error) {
+      setBackendMessage(error.message);
+      return;
+    }
+    setInviteCount(count || 0);
+  }, [profile?.refCode]);
 
   const handleInstall = async () => {
     if (installPrompt) {
@@ -694,7 +1075,6 @@ export default function HomePage() {
       const savedMissions = readStorage<MissionState>(STORAGE.missions, DEFAULT_MISSIONS);
       const savedSales = readStorage<SaleLog[]>(STORAGE.sales, []);
       const savedMenu = readStorage<MenuItem[]>(STORAGE.menu, []);
-      const savedInvites = readStorage<number>(STORAGE.invites, 0);
       if (savedProfile && !savedProfile.ownerId && savedOwnerId) savedProfile = { ...savedProfile, ownerId: savedOwnerId };
       // Migrate profiles created by the previous local-only build into Supabase once.
       if (savedProfile && !savedProfile.ownerId) {
@@ -719,9 +1099,10 @@ export default function HomePage() {
       setMissions(savedMissions);
       setSalesLogs(savedSales);
       setMenuItems(savedMenu.length ? savedMenu : RECIPES.slice(0, 2));
-      setInviteCount(savedInvites);
       setItemsPerDay(readStorage<number>(STORAGE.simulatorItems, 30));
       setPricePerItem(readStorage<number>(STORAGE.simulatorPrice, 2.5));
+      setReservePercent(readStorage<number>(STORAGE.reservePercent, 30));
+      setExpenseRecords(readStorage<ExpenseRecord[]>(STORAGE.expenses, []));
       setActiveTab(readStorage<AppTab>(STORAGE.activeTab, "POS"));
       if (savedMissions.customItem?.name) {
         setCustomName(savedMissions.customItem.name);
@@ -743,6 +1124,23 @@ export default function HomePage() {
   useEffect(() => {
     if (ready && profile?.ownerId) void refreshLeaderboard();
   }, [ready, profile?.ownerId, refreshLeaderboard]);
+
+  useEffect(() => {
+    if (ready && profile?.ownerId) void refreshReferralCount();
+  }, [ready, profile?.ownerId, refreshReferralCount]);
+
+  useEffect(() => {
+    if (!ready || !profile?.ownerId) return;
+    const onFocus = () => { void refreshReferralCount(); };
+    window.addEventListener("focus", onFocus);
+    return () => window.removeEventListener("focus", onFocus);
+  }, [ready, profile?.ownerId, refreshReferralCount]);
+
+  useEffect(() => {
+    if (!ready || typeof window === "undefined") return;
+    const referredBy = new URLSearchParams(window.location.search).get("ref");
+    if (referredBy && !profile) setFormReferral(referredBy.slice(0, 64));
+  }, [ready, profile]);
 
   useEffect(() => {
     if (typeof window === "undefined") return;
@@ -797,8 +1195,12 @@ export default function HomePage() {
     () => salesLogs.filter((log) => localDateKey(new Date(log.createdAt)) === localDateKey()).reduce((sum, log) => sum + log.quantity, 0),
     [salesLogs],
   );
-  const restockReserve = todayRevenue * 0.3;
-  const safeTakeHome = todayRevenue - restockReserve;
+  const todayExpenses = useMemo(
+    () => expenseRecords.filter((record) => record.dateKey === localDateKey()).reduce((sum, record) => sum + record.amount, 0),
+    [expenseRecords],
+  );
+  const restockReserve = todayRevenue * (reservePercent / 100);
+  const safeTakeHome = todayRevenue - todayExpenses - restockReserve;
   const rank = getRank(totalSales);
   const rankProgress = rank.name === "KOVA Empire" ? 100 : Math.max(0, Math.min(100, ((totalSales - rank.start) / (rank.next - rank.start)) * 100));
   const unlocked = missions.mission1 && missions.mission2 && missions.mission3;
@@ -821,6 +1223,81 @@ export default function HomePage() {
   const saveMenu = (next: MenuItem[]) => {
     setMenuItems(next);
     writeStorage(STORAGE.menu, next);
+  };
+
+  const logExpense = () => {
+    const amount = Number(expenseInput);
+    if (!Number.isFinite(amount) || amount <= 0) {
+      setNotice("Enter an expense greater than zero.");
+      return;
+    }
+    const next = [...expenseRecords, {
+      id: makeId(),
+      amount,
+      createdAt: new Date().toISOString(),
+      dateKey: localDateKey(),
+    }];
+    setExpenseRecords(next);
+    writeStorage(STORAGE.expenses, next);
+    setExpenseInput("");
+    setNotice(x("expenseLogged"));
+  };
+
+  const openConsultation = () => {
+    if (!profile) {
+      setNotice(t("profileMissing"));
+      setRegistrationOpen(true);
+      return;
+    }
+    setConsultationDraft({
+      storeId: profile.refCode,
+      ownerName: profile.fullName,
+      cityCountry: profile.cityCountry,
+      contact: profile.contact,
+      averageDailySales: (totalRevenue / Math.max(1, new Set(salesLogs.map((log) => localDateKey(new Date(log.createdAt)))).size)).toFixed(2),
+      primaryChallenge: "Low Foot Traffic / Location",
+      message: "",
+    });
+    setConsultationError("");
+    setConsultationSent(false);
+    setConsultationOpen(true);
+  };
+
+  const submitConsultation = async (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault();
+    if (!profile?.ownerId) {
+      setConsultationError(t("profileMissing"));
+      return;
+    }
+    const average = Number(consultationDraft.averageDailySales);
+    if (!consultationDraft.storeId.trim() || !consultationDraft.ownerName.trim() ||
+        !consultationDraft.cityCountry.trim() || !consultationDraft.contact.trim() ||
+        !Number.isFinite(average) || average < 0 || consultationDraft.message.trim().length < 5) {
+      setConsultationError(x("consultError"));
+      return;
+    }
+    setConsultationSubmitting(true);
+    setConsultationError("");
+    try {
+      const { error } = await supabase.from("consultations").insert({
+        owner_id: profile.ownerId,
+        store_id: consultationDraft.storeId.trim(),
+        owner_name: consultationDraft.ownerName.trim(),
+        city_country: consultationDraft.cityCountry.trim(),
+        contact: consultationDraft.contact.trim(),
+        average_daily_sales: average,
+        primary_challenge: consultationDraft.primaryChallenge,
+        message: consultationDraft.message.trim(),
+      });
+      if (error) throw error;
+      setConsultationSent(true);
+      setBackendStatus("connected");
+    } catch (error) {
+      const detail = error instanceof Error ? error.message : "Unknown Supabase error";
+      setConsultationError(`${x("consultError")} (${detail})`);
+    } finally {
+      setConsultationSubmitting(false);
+    }
   };
 
   const openOwner = () => {
@@ -976,32 +1453,6 @@ export default function HomePage() {
     setNotice("First 10 sales recorded. Street Starter badge unlocked!");
   };
 
-  const demoFastPass = () => {
-    const demoCustom = { name: "Local Special", cost: 1, price: 2.5 };
-    const menu: MenuItem[] = [
-      ...RECIPES.slice(0, 2),
-      { id: "local-custom", name: demoCustom.name, cost: demoCustom.cost, price: demoCustom.price, source: "LOCAL" },
-    ];
-    saveMenu(menu);
-    setCustomName(demoCustom.name);
-    setCustomCost(String(demoCustom.cost));
-    setCustomPrice(String(demoCustom.price));
-    saveMissions({
-      mission1: true,
-      proofImage: missions.proofImage,
-      mission2: true,
-      recipes: [RECIPES[0].id, RECIPES[1].id],
-      customItem: demoCustom,
-      mission3: true,
-      demoPass: true,
-    });
-    setActiveTab("POS");
-    if (profile?.ownerId) {
-      void supabase.from("owners").update({ mission_completed: true }).eq("id", profile.ownerId)
-        .then(({ error }) => { if (error) setBackendMessage(error.message); else setBackendStatus("connected"); });
-    }
-    setNotice("Demo Fast-Pass enabled. No sales were fabricated.");
-  };
 
   const saveSaleWithLocation = (item: MenuItem) => {
     const createdAt = new Date().toISOString();
@@ -1023,12 +1474,12 @@ export default function HomePage() {
 
     const getLocation = () => new Promise<SaleLog["location"]>((resolve) => {
       if (typeof navigator === "undefined" || !navigator.geolocation) {
-        resolve({ latitude: null, longitude: null, source: "mock" });
+        resolve({ latitude: null, longitude: null, source: "unavailable" });
         return;
       }
       navigator.geolocation.getCurrentPosition(
         (position) => resolve({ latitude: position.coords.latitude, longitude: position.coords.longitude, source: "gps" }),
-        () => resolve({ latitude: null, longitude: null, source: "mock" }),
+        () => resolve({ latitude: null, longitude: null, source: "unavailable" }),
         { enableHighAccuracy: false, timeout: 3500, maximumAge: 60_000 },
       );
     });
@@ -1076,12 +1527,6 @@ export default function HomePage() {
     }
   };
 
-  const incrementInviteDemo = () => {
-    const next = inviteCount + 1;
-    setInviteCount(next);
-    writeStorage(STORAGE.invites, next);
-    setNotice("Demo referral count updated locally.");
-  };
 
   const downloadCards = [
     { file: "01_KOVA_Stickers_A4.pdf", description: "A4 sticker sheet · 12 circular logo stickers" },
@@ -1110,34 +1555,22 @@ export default function HomePage() {
     { title: "7-Day Streak", description: "Record sales on 7 different days", earned: currentStreak >= 7, icon: Zap },
     { title: "First 100 Sold", description: "Sell 100 items", earned: totalSales >= 100, icon: TicketCheck },
     { title: "Brand Ambassador", description: "Invite 3 new KOVA owners", earned: inviteCount >= 3, icon: Crown },
-    { title: "Top 10 City", description: "Future verified city leaderboard badge", earned: false, icon: Trophy },
     { title: "Gold Ambassador", description: "Invite 3 owners and pass HQ review", earned: inviteCount >= 3, icon: Sparkles },
   ];
 
   const mergedLeaderboard = useMemo(() => {
-    const liveRows = leaderboardData.map((row) => ({
-      city: `KOVA ${row.city_country.split(",")[0].trim()}`,
-      cityKey: row.city_country.toLowerCase(),
-      sales: Number(row.sales_count) || 0,
-      revenue: Number(row.sales_total) || 0,
-      live: true,
-      own: Boolean(profile?.cityCountry && profile.cityCountry.toLowerCase() === row.city_country.toLowerCase()),
-    }));
-    const samples = [
-      { city: "KOVA Manila", cityKey: "manila, philippines", sales: 5240, revenue: 0, live: false, own: false },
-      { city: "KOVA Jakarta", cityKey: "jakarta, indonesia", sales: 4880, revenue: 0, live: false, own: false },
-      { city: "KOVA Lagos", cityKey: "lagos, nigeria", sales: 4120, revenue: 0, live: false, own: false },
-    ];
-    const combined = [...liveRows];
-    for (const sample of samples) {
-      if (!combined.some((row) => row.cityKey === sample.cityKey || row.city.toLowerCase() === sample.city.toLowerCase())) combined.push(sample);
-    }
-    const ownCity = profile?.cityCountry;
-    if (ownCity && !combined.some((row) => row.cityKey === ownCity.toLowerCase())) {
-      combined.push({ city: `KOVA ${ownCity.split(",")[0].trim()}`, cityKey: ownCity.toLowerCase(), sales: totalSales, revenue: totalRevenue, live: false, own: true });
-    }
-    return combined.sort((a, b) => b.sales - a.sales).slice(0, 6);
-  }, [leaderboardData, profile, totalSales, totalRevenue]);
+    return leaderboardData
+      .map((row) => ({
+        city: `KOVA ${row.city_country.split(",")[0].trim()}`,
+        cityKey: row.city_country.toLowerCase(),
+        sales: Number(row.sales_count) || 0,
+        revenue: Number(row.sales_total) || 0,
+        own: Boolean(profile?.cityCountry && profile.cityCountry.toLowerCase() === row.city_country.toLowerCase()),
+      }))
+      .sort((a, b) => b.sales - a.sales)
+      .slice(0, 100);
+  }, [leaderboardData, profile?.cityCountry]);
+
   const coachMessage = (() => {
     if (language === "ES") return `Buen trabajo, ${profile?.fullName || "socio"}. Hoy ingresaste ${money(todayRevenue, language)}. Aparta ${money(restockReserve, language)} para reponer mañana. Protege ese dinero antes de retirar beneficios.`;
     if (language === "ID") return `Kerja bagus, ${profile?.fullName || "mitra"}. Pendapatan hari ini ${money(todayRevenue, language)}. Sisihkan ${money(restockReserve, language)} untuk stok besok sebelum mengambil keuntungan.`;
@@ -1164,7 +1597,7 @@ export default function HomePage() {
   );
 
   const topNavigation = (
-    <header className="sticky top-0 z-40 border-b border-neutral-200/80 bg-white/95 backdrop-blur-xl">
+    <header className="kova-top-header sticky top-0 z-40 border-b border-neutral-200/80 bg-white">
       <div className="mx-auto flex h-[76px] max-w-7xl items-center justify-between gap-3 px-4 sm:px-6 lg:px-8">
         <button onClick={() => setView("landing")} className="flex min-w-0 items-center gap-3 text-left" aria-label="KOVA home">
           <Image src="/kova-logo.png" alt="KOVA circular crown and steam logo" width={52} height={52} priority className="h-11 w-11 rounded-full object-cover sm:h-12 sm:w-12" />
@@ -1256,13 +1689,120 @@ export default function HomePage() {
           <button onClick={() => setTermsOpen(false)} className="rounded-full p-2 hover:bg-neutral-100" aria-label="Close terms"><X size={18} /></button>
         </div>
         <div className="mt-5 space-y-4 text-sm leading-6 text-neutral-600">
-          <p><strong className="text-black">Free starter license.</strong> KOVA CRAFT provides the starter brand files and this browser-based owner-app prototype at no charge. This is not a franchise sale, investment offer, loan commitment or guarantee of revenue.</p>
+          <p><strong className="text-black">Free starter license.</strong> KOVA CRAFT provides official brand files and the browser-based owner management app at no charge. This is not a franchise sale, investment offer, loan commitment or guarantee of revenue.</p>
           <p><strong className="text-black">Brand use.</strong> Use the official KOVA CRAFT name, circular logo and “Good Days Start Here.” tagline on the apron, cups / bags and stall banner. Do not alter the emblem or imply HQ approval of unapproved claims.</p>
           <p><strong className="text-black">Vendor responsibility.</strong> The owner is solely responsible for food hygiene, product safety, allergen disclosure, local trading permits, taxes, employment rules and any location permissions.</p>
           <p><strong className="text-black">Supabase data sync.</strong> Owner profile details, compressed proof photos and POS sales are sent to the configured Supabase project. This starter uses a public publishable key and permissive anonymous registration/sales policies; it does not verify owner identity. Do not use this configuration for credit decisions, fraud-sensitive incentives or highly sensitive personal data without adding authentication, abuse controls and a retention policy.</p>
           <p><strong className="text-black">Partners and advertisements.</strong> Marketplace links and sponsor placements may be configured by the platform operator. Availability, prices, delivery, tracking and partner terms are controlled by the third party.</p>
         </div>
         <button onClick={() => setTermsOpen(false)} className="mt-6 w-full rounded-full bg-[#0A0A0A] px-5 py-3 text-sm font-bold text-white">{t("close")}</button>
+      </div>
+    </div>
+  ) : null;
+
+
+  const printAssetsModal = printAssetsOpen ? (
+    <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-black/65 p-3 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="print-assets-title" onMouseDown={(event) => { if (event.target === event.currentTarget) setPrintAssetsOpen(false); }}>
+      <div className="kova-modal-scroll relative my-auto max-h-[calc(100dvh-24px)] w-full max-w-xl overflow-y-auto rounded-[26px] bg-white p-5 shadow-2xl sm:max-h-[calc(100dvh-48px)] sm:p-7">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex items-center gap-3"><Image src="/kova-logo.png" alt="KOVA CRAFT" width={48} height={48} className="h-12 w-12 rounded-full"/><div><p className="text-[9px] font-black uppercase tracking-[0.18em] text-[#FF4D00]">KOVA CRAFT HQ</p><h2 id="print-assets-title" className="mt-1 text-xl font-black">{x("printAssetsTitle")}</h2></div></div>
+          <button type="button" onClick={() => setPrintAssetsOpen(false)} className="rounded-full p-2 text-neutral-500 hover:bg-neutral-100" aria-label={x("close")}><X size={20}/></button>
+        </div>
+        <p className="mt-3 text-xs leading-5 text-neutral-500">{x("printAssetsSub")}</p>
+        <div className="mt-5 space-y-2">
+          {downloadCards.map((card) => (
+            <div key={card.file} className="flex items-center justify-between gap-3 rounded-2xl border border-neutral-200 p-3">
+              <div className="flex min-w-0 items-center gap-3"><span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#F5F5F4]"><Download size={16}/></span><div className="min-w-0"><p className="truncate text-xs font-bold">{card.file}</p><p className="mt-0.5 text-[10px] text-neutral-400">{card.description}</p></div></div>
+              <a href={`/print/${card.file}`} download={card.file} className="shrink-0 rounded-full bg-[#FF4D00] px-4 py-2.5 text-[10px] font-black text-white hover:bg-[#e74400]">{t("download")}</a>
+            </div>
+          ))}
+        </div>
+        <button type="button" onClick={() => setPrintAssetsOpen(false)} className="mt-5 w-full rounded-full bg-[#0A0A0A] px-5 py-3 text-sm font-black text-white hover:bg-neutral-700">{x("done")}</button>
+      </div>
+    </div>
+  ) : null;
+
+  const academyModal = academyIndex !== null && lessons[academyIndex] ? (() => {
+    const guide = lessons[academyIndex];
+    return (
+      <div className="fixed inset-0 z-[100] flex items-center justify-center overflow-y-auto bg-black/65 p-3 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="academy-title" onMouseDown={(event) => { if (event.target === event.currentTarget) setAcademyIndex(null); }}>
+        <div className="kova-modal-scroll relative my-auto max-h-[calc(100dvh-24px)] w-full max-w-2xl overflow-y-auto rounded-[26px] bg-white p-5 shadow-2xl sm:max-h-[calc(100dvh-48px)] sm:p-7">
+          <div className="flex items-start justify-between gap-4">
+            <div><p className="text-[9px] font-black uppercase tracking-[0.18em] text-[#FF4D00]">{guide.tag} · 1 MINUTE FIELD GUIDE</p><h2 id="academy-title" className="mt-2 text-2xl font-black tracking-tight">{guide.title}</h2><p className="mt-2 text-sm leading-6 text-neutral-500">{guide.summary}</p></div>
+            <button type="button" onClick={() => setAcademyIndex(null)} className="shrink-0 rounded-full p-2 text-neutral-500 hover:bg-neutral-100" aria-label={x("close")}><X size={20}/></button>
+          </div>
+          <div className="mt-5">
+            <h3 className="text-xs font-black uppercase tracking-widest text-neutral-500">{x("academySteps")}</h3>
+            <ol className="mt-3 space-y-3">
+              {guide.steps.map((step, index) => <li key={index} className="flex gap-3 rounded-xl bg-[#F5F5F4] p-3"><span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-[#0A0A0A] text-[10px] font-black text-white">{index + 1}</span><span className="pt-0.5 text-xs leading-5 text-neutral-700">{step}</span></li>)}
+            </ol>
+          </div>
+          <div className="mt-5 grid gap-3 sm:grid-cols-2">
+            <section className="rounded-2xl border border-neutral-200 p-4"><h3 className="text-[10px] font-black uppercase tracking-widest text-neutral-400">{x("academyFormula")}</h3><p className="mt-2 text-xs leading-5 text-neutral-700">{guide.formula}</p></section>
+            <section className="rounded-2xl border border-orange-100 bg-orange-50 p-4"><h3 className="text-[10px] font-black uppercase tracking-widest text-[#FF4D00]">{x("academyMargin")}</h3><p className="mt-2 text-xs leading-5 text-neutral-700">{guide.margin}</p></section>
+          </div>
+          <section className="mt-5 rounded-2xl border border-neutral-200 p-4">
+            <h3 className="text-[10px] font-black uppercase tracking-widest text-neutral-400">{x("academyChecklist")}</h3>
+            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+              {guide.checklist.map((item, index) => <div key={index} className="flex items-start gap-2 text-xs leading-5 text-neutral-700"><CheckCircle2 size={15} className="mt-0.5 shrink-0 text-green-600"/>{item}</div>)}
+            </div>
+          </section>
+          <button type="button" onClick={() => setAcademyIndex(null)} className="mt-5 w-full rounded-full bg-[#0A0A0A] px-5 py-3 text-sm font-black text-white hover:bg-neutral-700">{x("done")}</button>
+        </div>
+      </div>
+    );
+  })() : null;
+
+  const consultationModal = consultationOpen ? (
+    <div className="fixed inset-0 z-[110] flex items-center justify-center overflow-y-auto bg-black/70 p-3 sm:p-6" role="dialog" aria-modal="true" aria-labelledby="consultation-title" onMouseDown={(event) => { if (event.target === event.currentTarget && !consultationSubmitting) setConsultationOpen(false); }}>
+      <div className="kova-modal-scroll relative my-auto max-h-[calc(100dvh-24px)] w-full max-w-2xl overflow-y-auto rounded-[28px] bg-white p-5 shadow-2xl sm:max-h-[calc(100dvh-48px)] sm:p-8">
+        <div className="flex items-start justify-between gap-4">
+          <div className="flex items-center gap-3"><Image src="/kova-consulting-logo.png" alt="KOVA Consulting" width={62} height={62} className="h-14 w-14 rounded-full"/><div><p className="text-[9px] font-black uppercase tracking-[0.18em] text-[#FF4D00]">KOVA CRAFT HQ</p><h2 id="consultation-title" className="mt-1 text-lg font-black leading-tight sm:text-xl">{x("consultTitle")}</h2></div></div>
+          <button type="button" onClick={() => setConsultationOpen(false)} disabled={consultationSubmitting} className="shrink-0 rounded-full p-2 text-neutral-500 hover:bg-neutral-100 disabled:opacity-40" aria-label={x("close")}><X size={20}/></button>
+        </div>
+        {!consultationSent ? (
+          <>
+            <p className="mt-3 text-xs leading-5 text-neutral-500">{x("consultSubtitle")}</p>
+            <form onSubmit={submitConsultation} className="mt-5 space-y-4">
+              <div className="grid gap-3 sm:grid-cols-2">
+                {([
+                  ["storeId", x("consultStoreId")],
+                  ["ownerName", x("consultOwner")],
+                  ["cityCountry", x("consultCity")],
+                  ["contact", x("consultContact")],
+                ] as const).map(([field, label]) => (
+                  <label key={field} className="block">
+                    <span className="mb-1.5 block text-[10px] font-bold text-neutral-600">{label}</span>
+                    <input required value={consultationDraft[field]} onChange={(event) => setConsultationDraft((previous) => ({ ...previous, [field]: event.target.value }))} className="w-full rounded-xl border border-neutral-200 bg-[#F5F5F4] px-3.5 py-3 text-xs outline-none focus:border-[#FF4D00] focus:bg-white"/>
+                  </label>
+                ))}
+                <label className="block sm:col-span-2">
+                  <span className="mb-1.5 block text-[10px] font-bold text-neutral-600">{x("consultAverage")}</span>
+                  <input required type="number" min="0" step="0.01" inputMode="decimal" value={consultationDraft.averageDailySales} onChange={(event) => setConsultationDraft((previous) => ({ ...previous, averageDailySales: event.target.value }))} className="w-full rounded-xl border border-neutral-200 bg-[#F5F5F4] px-3.5 py-3 text-xs outline-none focus:border-[#FF4D00] focus:bg-white"/>
+                </label>
+                <label className="block sm:col-span-2">
+                  <span className="mb-1.5 block text-[10px] font-bold text-neutral-600">{x("consultChallenge")}</span>
+                  <select value={consultationDraft.primaryChallenge} onChange={(event) => setConsultationDraft((previous) => ({ ...previous, primaryChallenge: event.target.value }))} className="w-full rounded-xl border border-neutral-200 bg-[#F5F5F4] px-3.5 py-3 text-xs outline-none focus:border-[#FF4D00] focus:bg-white">
+                    {CONSULT_CHALLENGES[language].map((challenge) => <option key={challenge.value} value={challenge.value}>{challenge.label}</option>)}
+                  </select>
+                </label>
+                <label className="block sm:col-span-2">
+                  <span className="mb-1.5 block text-[10px] font-bold text-neutral-600">{x("consultMessage")}</span>
+                  <textarea required minLength={5} maxLength={5000} rows={4} value={consultationDraft.message} onChange={(event) => setConsultationDraft((previous) => ({ ...previous, message: event.target.value }))} className="w-full resize-y rounded-xl border border-neutral-200 bg-[#F5F5F4] px-3.5 py-3 text-xs leading-5 outline-none focus:border-[#FF4D00] focus:bg-white"/>
+                </label>
+              </div>
+              {consultationError && <p role="alert" className="rounded-xl bg-red-50 px-4 py-3 text-xs font-semibold leading-5 text-red-700">{consultationError}</p>}
+              <button type="submit" disabled={consultationSubmitting} className="flex w-full items-center justify-center gap-2 rounded-full bg-[#FF4D00] px-5 py-3.5 text-sm font-black text-white hover:bg-[#e74400] disabled:cursor-wait disabled:opacity-60">{consultationSubmitting ? x("consultSending") : x("consultSubmit")} <ArrowRight size={16}/></button>
+              <button type="button" onClick={() => setConsultationOpen(false)} disabled={consultationSubmitting} className="w-full rounded-full border border-neutral-200 px-5 py-3 text-xs font-bold text-neutral-500 hover:bg-neutral-50">{x("cancel")}</button>
+            </form>
+          </>
+        ) : (
+          <div className="mt-6 rounded-2xl border border-green-200 bg-green-50 p-5">
+            <span className="inline-flex h-10 w-10 items-center justify-center rounded-full bg-green-600 text-white"><Check size={20}/></span>
+            <p className="mt-4 text-sm font-black leading-6 text-green-900">{x("consultSuccess")}</p>
+            <button type="button" onClick={() => setConsultationOpen(false)} className="mt-5 w-full rounded-full bg-[#0A0A0A] px-5 py-3 text-sm font-black text-white">{x("done")}</button>
+          </div>
+        )}
       </div>
     </div>
   ) : null;
@@ -1382,7 +1922,7 @@ export default function HomePage() {
 
       <section className="bg-[#0A0A0A] px-4 py-16 text-white sm:px-6 sm:py-20 lg:px-8">
         <div className="mx-auto flex max-w-7xl flex-col items-start justify-between gap-8 md:flex-row md:items-center">
-          <div className="max-w-2xl"><p className="text-[10px] font-black uppercase tracking-[0.2em] text-[#FF4D00]">GOOD DAYS START HERE.</p><h2 className="mt-3 text-3xl font-black tracking-[-0.04em] sm:text-5xl">No franchise fee. Just the next good day.</h2><p className="mt-4 text-sm leading-6 text-white/55">Free starter files and the owner-app prototype. No payment details required.</p></div>
+          <div className="max-w-2xl"><p className="text-[10px] font-black uppercase tracking-[0.2em] text-[#FF4D00]">GOOD DAYS START HERE.</p><h2 className="mt-3 text-3xl font-black tracking-[-0.04em] sm:text-5xl">No franchise fee. Just the next good day.</h2><p className="mt-4 text-sm leading-6 text-white/55">Official KOVA brand files and the owner app at no charge. No payment details required.</p></div>
           <button onClick={() => setRegistrationOpen(true)} className="inline-flex shrink-0 items-center gap-3 rounded-full bg-[#FF4D00] px-7 py-4 text-sm font-black text-white transition hover:bg-[#e74400]">{t("claim")} <ArrowRight size={17}/></button>
         </div>
       </section>
@@ -1453,48 +1993,176 @@ export default function HomePage() {
           </section>
         </div>
         {unlocked && <div className="mt-6 flex items-center gap-3 rounded-2xl border border-green-200 bg-green-50 p-4 text-green-800"><BadgeCheck size={22}/><div><p className="text-sm font-black">KOVA AI Store Manager unlocked.</p><p className="mt-0.5 text-xs">All three HQ missions are complete. Your four tools are ready.</p></div><button onClick={() => setActiveTab("POS")} className="ml-auto rounded-full bg-green-700 px-4 py-2 text-[10px] font-black text-white">Open App</button></div>}
-        <div className="mt-8 text-center"><button onClick={demoFastPass} className="inline-flex items-center gap-2 rounded-full px-4 py-2 text-xs font-bold text-neutral-400 underline decoration-dashed underline-offset-4 transition hover:text-neutral-700"><Zap size={13}/> {t("fastPass")}</button></div>
       </div>
     </section>
   );
 
   const posTab = (
     <div className="space-y-5">
-      <div className="grid gap-3 sm:grid-cols-2"><div className="rounded-2xl bg-[#0A0A0A] p-5 text-white"><p className="text-[9px] font-bold uppercase tracking-[0.18em] text-white/45">{t("todayRevenue")}</p><p className="mt-2 text-3xl font-black tabular-nums">{money(todayRevenue, language)}</p><p className="mt-2 text-[10px] text-white/45">{todaySales} items recorded today</p></div><div className="rounded-2xl border border-neutral-200 bg-white p-5"><p className="text-[9px] font-bold uppercase tracking-[0.18em] text-neutral-400">{t("totalSales")}</p><p className="mt-2 text-3xl font-black tabular-nums">{totalSales.toLocaleString()}</p><p className="mt-2 text-[10px] text-neutral-400">All-time recorded items · local history</p></div></div>
-      <div><div className="mb-3 flex items-end justify-between"><div><h2 className="text-lg font-black tracking-tight">Tap to register</h2><p className="mt-1 text-xs text-neutral-400">One tap = one sale. Prices are in USD.</p></div><span className="rounded-full bg-green-50 px-3 py-1.5 text-[9px] font-black uppercase tracking-widest text-green-700">POS READY</span></div><div className="grid gap-3 sm:grid-cols-2">{menuForSale.map((item) => <button key={item.id} onClick={() => saveSaleWithLocation(item)} className="group flex min-h-28 items-center justify-between gap-4 rounded-2xl border border-neutral-200 bg-white p-4 text-left transition hover:-translate-y-0.5 hover:border-[#FF4D00] hover:shadow-lg hover:shadow-orange-500/5 active:translate-y-0"><span className="flex min-w-0 items-center gap-3"><span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#F5F5F4] transition group-hover:bg-orange-50"><Coffee size={21} className="text-neutral-700 group-hover:text-[#FF4D00]"/></span><span className="min-w-0"><span className="block text-sm font-black leading-5">{item.name}</span><span className="mt-1 block text-[9px] font-bold uppercase tracking-widest text-neutral-400">{item.source === "HQ" ? "HQ APPROVED" : "LOCAL ITEM"}</span></span></span><span className="shrink-0 text-right"><span className="block text-xl font-black tabular-nums">{money(item.price, language)}</span><span className="mt-1 inline-flex items-center gap-1 text-[9px] font-black text-[#FF4D00]">ADD SALE <Plus size={11}/></span></span></button>)}</div></div>
-      <div className="flex items-start gap-3 rounded-2xl border border-blue-100 bg-blue-50 p-4"><MapPin size={17} className="mt-0.5 shrink-0 text-blue-600"/><div><p className="text-xs font-black text-blue-900">{salesLogs.some((log) => log.location.source === "gps") ? t("gpsSynced") : t("gpsDemo")}</p><p className="mt-1 text-[10px] leading-5 text-blue-800/70">{t("gpsNote")}</p></div></div>
-      <div className="rounded-2xl border border-neutral-200 bg-white p-5"><div className="flex items-center justify-between gap-3"><div className="flex items-center gap-2"><span className="flex h-9 w-9 items-center justify-center rounded-xl bg-neutral-100"><Activity size={17}/></span><div><p className="text-xs font-black">{t("sponsored")}</p><p className="text-[9px] text-neutral-400">PARTNER SLOT 01</p></div></div><span className="rounded-full bg-neutral-100 px-2.5 py-1 text-[8px] font-black uppercase tracking-widest text-neutral-400">AD SPACE</span></div><div className="mt-4 flex min-h-20 items-center justify-center rounded-xl border border-dashed border-neutral-200 bg-[#F5F5F4] px-4 text-center"><div><p className="text-xs font-bold text-neutral-500">{t("adReady")}</p><p className="mt-1 text-[9px] text-neutral-400">No ad network is loaded in this starter build.</p></div></div></div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="rounded-2xl bg-[#0A0A0A] p-5 text-white">
+          <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-white/45">{t("todayRevenue")}</p>
+          <p className="mt-2 text-3xl font-black tabular-nums">{money(todayRevenue, language)}</p>
+          <p className="mt-2 text-[10px] text-white/45">{todaySales} items recorded today</p>
+        </div>
+        <div className="rounded-2xl border border-neutral-200 bg-white p-5">
+          <p className="text-[9px] font-bold uppercase tracking-[0.18em] text-neutral-400">{t("totalSales")}</p>
+          <p className="mt-2 text-3xl font-black tabular-nums">{totalSales.toLocaleString()}</p>
+          <p className="mt-2 text-[10px] text-neutral-400">All-time recorded items · local history</p>
+        </div>
+      </div>
+      <div>
+        <div className="mb-3 flex items-end justify-between">
+          <div><h2 className="text-lg font-black tracking-tight">Tap to register</h2><p className="mt-1 text-xs text-neutral-400">One tap = one sale. Prices are in USD.</p></div>
+          <span className="rounded-full bg-green-50 px-3 py-1.5 text-[9px] font-black uppercase tracking-widest text-green-700">POS READY</span>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          {menuForSale.map((item) => (
+            <button key={item.id} onClick={() => saveSaleWithLocation(item)} className="group flex min-h-28 items-center justify-between gap-4 rounded-2xl border border-neutral-200 bg-white p-4 text-left transition hover:-translate-y-0.5 hover:border-[#FF4D00] hover:shadow-lg hover:shadow-orange-500/5 active:translate-y-0">
+              <span className="flex min-w-0 items-center gap-3"><span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl bg-[#F5F5F4] transition group-hover:bg-orange-50"><Coffee size={21} className="text-neutral-700 group-hover:text-[#FF4D00]"/></span><span className="min-w-0"><span className="block text-sm font-black leading-5">{item.name}</span><span className="mt-1 block text-[9px] font-bold uppercase tracking-widest text-neutral-400">{item.source === "HQ" ? "HQ APPROVED" : "LOCAL ITEM"}</span></span></span>
+              <span className="shrink-0 text-right"><span className="block text-xl font-black tabular-nums">{money(item.price, language)}</span><span className="mt-1 inline-flex items-center gap-1 text-[9px] font-black text-[#FF4D00]">ADD SALE <Plus size={11}/></span></span>
+            </button>
+          ))}
+        </div>
+      </div>
+      <section className="overflow-hidden rounded-2xl border border-neutral-200 bg-white p-3">
+        <div className="mb-2 flex items-center justify-between px-1"><p className="text-xs font-black">{t("sponsored")}</p><span className="text-[8px] font-black uppercase tracking-[0.16em] text-neutral-400">KOVA HQ</span></div>
+        <button type="button" onClick={openConsultation} className="block w-full overflow-hidden rounded-xl text-left focus-visible:outline">
+          {!consultingBannerFailed ? (
+            <Image src="/kova-consulting-banner.png" alt="KOVA Consulting — one-to-one growth strategy and menu optimization" width={2048} height={682} className="h-auto w-full rounded-xl" onError={() => setConsultingBannerFailed(true)}/>
+          ) : (
+            <div className="flex flex-col gap-4 rounded-xl bg-[#0A0A0A] p-5 text-white sm:flex-row sm:items-center">
+              <Image src="/kova-consulting-logo.png" alt="KOVA Consulting logo" width={84} height={84} className="h-20 w-20 rounded-full bg-white"/>
+              <div className="min-w-0 flex-1"><p className="text-base font-black">{x("consultFallback")}</p><span className="mt-3 inline-flex items-center gap-2 rounded-full bg-[#FF4D00] px-4 py-2.5 text-xs font-black text-white">{x("consultOpen")} <ArrowRight size={14}/></span></div>
+            </div>
+          )}
+        </button>
+      </section>
     </div>
   );
 
   const coachTab = (
     <div className="space-y-5">
-      <div className="overflow-hidden rounded-[26px] bg-[#0A0A0A] p-6 text-white sm:p-8"><div className="flex items-center gap-2 text-[#FF4D00]"><HeartHandshake size={19}/><span className="text-[9px] font-black uppercase tracking-[0.2em]">{t("coachTitle")}</span></div><p className="mt-5 max-w-2xl text-xl font-bold leading-8 sm:text-2xl">“{coachMessage}”</p><p className="mt-5 text-[10px] font-bold uppercase tracking-widest text-white/40">KOVA DAILY CHECK-IN</p></div>
-      <div className="grid gap-3 sm:grid-cols-3"><div className="rounded-2xl border border-neutral-200 bg-white p-5"><p className="text-[9px] font-bold uppercase tracking-widest text-neutral-400">{t("todayRevenue")}</p><p className="mt-2 text-2xl font-black">{money(todayRevenue, language)}</p></div><div className="rounded-2xl border border-neutral-200 bg-white p-5"><p className="text-[9px] font-bold uppercase tracking-widest text-neutral-400">{t("reserve")}</p><p className="mt-2 text-2xl font-black">{money(restockReserve, language)}</p><p className="mt-1 text-[9px] text-neutral-400">Locked for tomorrow's ingredients.</p></div><div className="rounded-2xl bg-[#0A0A0A] p-5 text-white"><p className="text-[9px] font-bold uppercase tracking-widest text-white/45">{t("safeProfit")}</p><p className="mt-2 text-2xl font-black text-[#FF4D00]">{money(safeTakeHome, language)}</p><p className="mt-1 text-[9px] text-white/45">After the 30% reserve, before taxes and other costs.</p></div></div>
-      <div className="flex flex-col gap-4 rounded-2xl border border-neutral-200 bg-white p-5 sm:flex-row sm:items-center sm:justify-between"><div><div className="flex items-center gap-2"><Package size={17}/><h3 className="text-sm font-black">Protect tomorrow's opening.</h3></div><p className="mt-1 text-xs text-neutral-500">Keep your 30% restock reserve separate from personal cash.</p></div><a href={MARKET_LINKS.shopee} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-2 rounded-full bg-[#FF4D00] px-5 py-3 text-xs font-black text-white hover:bg-[#e74400]">{t("restock")} <ArrowRight size={14}/></a></div>
-      <div className="rounded-2xl bg-[#F5F5F4] p-4 text-[10px] leading-5 text-neutral-500">Cash-flow model: the app earmarks 30% of recorded revenue as a restock reserve and labels the remaining 70% as an estimate. It is not an accounting statement and does not deduct rent, wages, fees or taxes.</div>
+      <div className="overflow-hidden rounded-[26px] bg-[#0A0A0A] p-6 text-white sm:p-8">
+        <div className="flex items-center gap-2 text-[#FF4D00]"><HeartHandshake size={19}/><span className="text-[9px] font-black uppercase tracking-[0.2em]">{t("coachTitle")}</span></div>
+        <p className="mt-5 max-w-2xl text-xl font-bold leading-8 sm:text-2xl">“{coachMessage}”</p>
+        <p className="mt-5 text-[10px] font-bold uppercase tracking-widest text-white/40">KOVA DAILY CHECK-IN</p>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-2">
+        <div className="rounded-2xl border border-neutral-200 bg-white p-5"><p className="text-[9px] font-bold uppercase tracking-widest text-neutral-400">{t("todayRevenue")}</p><p className="mt-2 text-2xl font-black">{money(todayRevenue, language)}</p></div>
+        <div className="rounded-2xl border border-neutral-200 bg-white p-5">
+          <div className="flex items-center justify-between gap-3"><p className="text-[9px] font-bold uppercase tracking-widest text-neutral-400">{x("reserveTarget")}</p><span className="text-sm font-black text-[#FF4D00]">{reservePercent}%</span></div>
+          <p className="mt-2 text-2xl font-black">{money(restockReserve, language)}</p>
+          <input aria-label={x("reserveTarget")} type="range" min="10" max="70" step="5" value={reservePercent} onChange={(event) => { const value = Number(event.target.value); setReservePercent(value); writeStorage(STORAGE.reservePercent, value); }} className="mt-4 w-full accent-[#FF4D00]"/>
+          <div className="mt-1 flex justify-between text-[9px] text-neutral-400"><span>10%</span><span>70%</span></div>
+        </div>
+      </div>
+      <div className="rounded-2xl border border-neutral-200 bg-white p-5">
+        <h3 className="text-sm font-black">{x("actualSpend")}</h3>
+        <div className="mt-3 flex flex-col gap-2 sm:flex-row">
+          <label className="flex-1"><span className="sr-only">{x("actualSpend")}</span><input type="number" min="0.01" step="0.01" inputMode="decimal" value={expenseInput} onChange={(event) => setExpenseInput(event.target.value)} placeholder="0.00" className="w-full rounded-xl border border-neutral-200 bg-[#F5F5F4] px-4 py-3 text-sm font-semibold outline-none focus:border-[#FF4D00]"/></label>
+          <button type="button" onClick={logExpense} className="inline-flex items-center justify-center gap-2 rounded-full bg-[#0A0A0A] px-5 py-3 text-xs font-black text-white hover:bg-neutral-700"><Plus size={15}/>{x("logExpense")}</button>
+        </div>
+        <div className="mt-4 flex items-center justify-between border-t border-neutral-100 pt-3"><span className="text-xs text-neutral-500">{x("todayExpenses")}</span><span className="text-sm font-black">{money(todayExpenses, language)}</span></div>
+      </div>
+      <div className="grid gap-3 sm:grid-cols-3">
+        <div className="rounded-2xl border border-neutral-200 bg-white p-5"><p className="text-[9px] font-bold uppercase tracking-widest text-neutral-400">{x("reserveTarget")}</p><p className="mt-2 text-2xl font-black">{money(restockReserve, language)}</p></div>
+        <div className="rounded-2xl border border-neutral-200 bg-white p-5"><p className="text-[9px] font-bold uppercase tracking-widest text-neutral-400">{x("todayExpenses")}</p><p className="mt-2 text-2xl font-black">{money(todayExpenses, language)}</p></div>
+        <div className="rounded-2xl bg-[#0A0A0A] p-5 text-white"><p className="text-[9px] font-bold uppercase tracking-widest text-white/45">{x("trueNet")}</p><p className="mt-2 text-2xl font-black text-[#FF4D00]">{money(safeTakeHome, language)}</p><p className="mt-1 text-[9px] text-white/45">Revenue − actual spend − reserve</p></div>
+      </div>
+      <div className="flex flex-col gap-4 rounded-2xl border border-neutral-200 bg-white p-5 sm:flex-row sm:items-center sm:justify-between">
+        <div><div className="flex items-center gap-2"><Package size={17}/><h3 className="text-sm font-black">Protect tomorrow's opening.</h3></div><p className="mt-1 text-xs text-neutral-500">Keep your selected reserve separate from personal cash.</p></div>
+        <a href={MARKET_LINKS.shopee} target="_blank" rel="noopener noreferrer" className="inline-flex items-center justify-center gap-2 rounded-full bg-[#FF4D00] px-5 py-3 text-xs font-black text-white hover:bg-[#e74400]">{t("restock")} <ArrowRight size={14}/></a>
+      </div>
+      <button type="button" onClick={openConsultation} className="flex w-full items-center gap-4 rounded-2xl border border-neutral-200 bg-white p-5 text-left transition hover:border-[#FF4D00] hover:shadow-lg">
+        <Image src="/kova-consulting-logo.png" alt="KOVA Consulting logo" width={64} height={64} className="h-16 w-16 shrink-0 rounded-full"/>
+        <span className="min-w-0 flex-1"><span className="block text-sm font-black">{x("consultQuick")}</span><span className="mt-1 block text-xs leading-5 text-neutral-500">{x("consultQuickSub")}</span></span>
+        <ArrowRight className="shrink-0 text-[#FF4D00]"/>
+      </button>
+      <div className="rounded-2xl bg-[#F5F5F4] p-4 text-[10px] leading-5 text-neutral-500">Cash-flow planning uses the selected reserve percentage and recorded expenses. It is an operating estimate, not a tax or accounting statement.</div>
     </div>
   );
 
   const empireTab = (
     <div className="space-y-5">
-      <div className="rounded-[26px] bg-[#0A0A0A] p-6 text-white sm:p-8"><div className="flex items-center justify-between gap-4"><div><p className="text-[9px] font-black uppercase tracking-[0.2em] text-white/45">{t("rank")}</p><h2 className="mt-2 text-3xl font-black tracking-tight">{rank.name}</h2><p className="mt-1 text-xs text-white/50">{totalSales.toLocaleString()} lifetime items sold</p></div><div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white/10"><Crown size={30} className="text-[#FF4D00]"/></div></div><div className="mt-7"><div className="flex justify-between text-[9px] font-bold uppercase tracking-widest text-white/50"><span>{rank.name}</span><span>{rank.name === "KOVA Empire" ? "TOP TIER" : `${rank.next.toLocaleString()} items`}</span></div><div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-[#FF4D00] transition-all" style={{ width: `${rankProgress}%` }}/></div><p className="mt-2 text-[10px] text-white/40">{rank.name === "KOVA Empire" ? "Priority access to future KOVA Capital program review. Not a loan promise." : `${Math.max(0, rank.next - totalSales).toLocaleString()} more items to the next rank.`}</p></div></div>
-      <div className="rounded-2xl border border-neutral-200 bg-white p-5"><div className="flex items-center justify-between"><h3 className="text-sm font-black">{t("badges")}</h3><span className="text-[10px] font-bold text-neutral-400">{badges.filter((badge) => badge.earned).length} / {badges.length} EARNED</span></div><div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">{badges.map((badge) => { const Icon = badge.icon; return <div key={badge.title} className={`rounded-2xl border p-4 ${badge.earned ? "border-orange-200 bg-orange-50" : "border-neutral-200 bg-neutral-50 opacity-60"}`}><div className={`flex h-9 w-9 items-center justify-center rounded-xl ${badge.earned ? "bg-[#FF4D00] text-white" : "bg-neutral-200 text-neutral-500"}`}><Icon size={17}/></div><p className="mt-3 text-xs font-black">{badge.title}</p><p className="mt-1 text-[9px] leading-4 text-neutral-500">{badge.description}</p><p className={`mt-2 text-[8px] font-black uppercase tracking-widest ${badge.earned ? "text-[#FF4D00]" : "text-neutral-400"}`}>{badge.earned ? "UNLOCKED" : "LOCKED"}</p></div>; })}</div></div>
-      <div className="rounded-2xl border border-neutral-200 bg-white p-5"><div className="flex items-center justify-between gap-3"><h3 className="text-sm font-black">{t("leaderboard")}</h3><span className={`rounded-full px-3 py-1.5 text-[8px] font-black uppercase tracking-widest ${backendStatus === "connected" ? "bg-green-50 text-green-700" : "bg-neutral-100 text-neutral-500"}`}>{backendStatus === "connected" ? "LIVE HQ DATA" : "LIVE DATA PENDING"}</span></div><p className="mt-1 text-[10px] text-neutral-400">Live city aggregates from Supabase, supplemented by clearly marked illustrative benchmarks.</p><div className="mt-4 divide-y divide-neutral-100">{mergedLeaderboard.map((row, index) => <div key={row.cityKey} className={`flex items-center gap-3 py-3 ${row.own ? "font-black" : ""}`}><span className="w-8 text-xs font-black text-neutral-300">#{String(index + 1).padStart(2, "0")}</span><span className="flex-1 text-xs">{row.city}{row.own ? <span className="ml-2 rounded-full bg-orange-50 px-2 py-1 text-[8px] font-black text-[#FF4D00]">YOU</span> : null}<span className={`ml-2 rounded-full px-1.5 py-0.5 text-[7px] font-black ${row.live ? "bg-green-50 text-green-700" : "bg-neutral-100 text-neutral-400"}`}>{row.live ? "LIVE" : "BENCHMARK"}</span></span><span className="text-xs tabular-nums text-neutral-500">{row.sales.toLocaleString()} sales</span></div>)}</div>{backendMessage && <p className="mt-2 text-[9px] text-amber-700">Supabase: {backendMessage}</p>}<p className="mt-2 text-[9px] leading-4 text-neutral-400">Benchmark locations are examples, not verified KOVA stores. Live totals are city-wide, not per-vendor rankings.</p></div>
+      <div className="rounded-[26px] bg-[#0A0A0A] p-6 text-white sm:p-8">
+        <div className="flex items-center justify-between gap-4">
+          <div><p className="text-[9px] font-black uppercase tracking-[0.2em] text-white/45">{t("rank")}</p><h2 className="mt-2 text-3xl font-black tracking-tight">{rank.name}</h2><p className="mt-1 text-xs text-white/50">{totalSales.toLocaleString()} lifetime items sold</p></div>
+          <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-white/10"><Crown size={30} className="text-[#FF4D00]"/></div>
+        </div>
+        <div className="mt-7">
+          <div className="flex justify-between text-[9px] font-bold uppercase tracking-widest text-white/50"><span>{rank.name}</span><span>{rank.name === "KOVA Empire" ? "TOP TIER" : `${rank.next.toLocaleString()} items`}</span></div>
+          <div className="mt-2 h-2 overflow-hidden rounded-full bg-white/10"><div className="h-full rounded-full bg-[#FF4D00] transition-all" style={{ width: `${rankProgress}%` }}/></div>
+          <p className="mt-2 text-[10px] text-white/40">{rank.name === "KOVA Empire" ? "Priority consideration for future KOVA Capital programs, subject to eligibility and review." : `${Math.max(0, rank.next - totalSales).toLocaleString()} more items to the next rank.`}</p>
+        </div>
+      </div>
+      <div className="rounded-2xl border border-neutral-200 bg-white p-5">
+        <div className="flex items-center justify-between"><h3 className="text-sm font-black">{t("badges")}</h3><span className="text-[10px] font-bold text-neutral-400">{badges.filter((badge) => badge.earned).length} / {badges.length} EARNED</span></div>
+        <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">{badges.map((badge) => { const Icon = badge.icon; return <div key={badge.title} className={`rounded-2xl border p-4 ${badge.earned ? "border-orange-200 bg-orange-50" : "border-neutral-200 bg-neutral-50 opacity-60"}`}><div className={`flex h-9 w-9 items-center justify-center rounded-xl ${badge.earned ? "bg-[#FF4D00] text-white" : "bg-neutral-200 text-neutral-500"}`}><Icon size={17}/></div><p className="mt-3 text-xs font-black">{badge.title}</p><p className="mt-1 text-[9px] leading-4 text-neutral-500">{badge.description}</p><p className={`mt-2 text-[8px] font-black uppercase tracking-widest ${badge.earned ? "text-[#FF4D00]" : "text-neutral-400"}`}>{badge.earned ? "UNLOCKED" : "LOCKED"}</p></div>; })}</div>
+      </div>
+      <div className="rounded-2xl border border-neutral-200 bg-white p-5">
+        <div className="flex items-center justify-between gap-3">
+          <div><h3 className="text-sm font-black">{t("leaderboard")}</h3><p className="mt-1 text-[10px] text-neutral-400">Live aggregated sales by registered KOVA city.</p></div>
+          <button type="button" onClick={() => void refreshLeaderboard()} className="inline-flex shrink-0 items-center gap-2 rounded-full border border-neutral-200 px-3 py-2 text-[9px] font-black text-neutral-600 hover:bg-neutral-50"><Activity size={13}/> Refresh</button>
+        </div>
+        <div className="mt-4 divide-y divide-neutral-100">
+          {mergedLeaderboard.length ? mergedLeaderboard.map((row, index) => (
+            <div key={row.cityKey} className={`flex items-center gap-3 py-3 ${row.own ? "font-black" : ""}`}>
+              <span className="w-8 text-xs font-black text-neutral-300">#{String(index + 1).padStart(2, "0")}</span>
+              <span className="flex-1 text-xs">{row.city}{row.own ? <span className="ml-2 rounded-full bg-orange-50 px-2 py-1 text-[8px] font-black text-[#FF4D00]">YOU</span> : null}</span>
+              <span className="text-xs tabular-nums text-neutral-500">{row.sales.toLocaleString()} sales</span>
+            </div>
+          )) : <p className="py-8 text-center text-xs text-neutral-400">{x("noLeaderboard")}</p>}
+        </div>
+        {backendMessage && backendStatus === "offline" && <p className="mt-2 text-[9px] text-amber-700">HQ data could not be loaded: {backendMessage}</p>}
+      </div>
     </div>
   );
 
-  const lessons = [
-    { title: "The 60-second opening routine", tag: "STORE SETUP", body: "Wipe the counter, set out clean cups and bags, display the menu clearly, check change and keep handwashing supplies ready. Put the KOVA logo where customers can see it." },
-    { title: "Build a signature iced latte", tag: "KOVA COFFEE & TEA", body: "Measure the espresso or coffee concentrate consistently, add chilled milk, ice and the approved syrup portion. Use a clean cup, secure the lid and hand it over with a friendly greeting." },
-    { title: "Sell the wrap in one sentence", tag: "KOVA WRAP & ROLL", body: "Lead with the main benefit, state the price clearly and offer one simple add-on. Keep hot food at safe temperatures and use separate tools for raw and ready-to-eat ingredients." },
-    { title: "Turn one buyer into a neighbour", tag: "STREET SELLING", body: "Ask permission before sharing a QR card. Invite customers to follow your store page, keep the queue moving and note which menu item sells best by time of day." },
-  ];
-
   const growTab = (
     <div className="space-y-5">
-      <div className="overflow-hidden rounded-[26px] bg-[#0A0A0A] p-6 text-white sm:p-8"><div className="flex items-center gap-2 text-[#FF4D00]"><Users size={18}/><span className="text-[9px] font-black uppercase tracking-[0.2em]">KOVA INVITE NETWORK</span></div><h2 className="mt-4 text-2xl font-black tracking-tight">{t("inviteTitle")}</h2><p className="mt-2 max-w-xl text-sm leading-6 text-white/55">{t("inviteText")}</p><div className="mt-6 flex flex-col gap-2 rounded-2xl bg-white/10 p-3 sm:flex-row sm:items-center"><div className="min-w-0 flex-1 truncate px-2 text-xs font-semibold text-white/75">{inviteLink}</div><button onClick={copyInvite} className="inline-flex items-center justify-center gap-2 rounded-full bg-[#FF4D00] px-5 py-3 text-xs font-black text-white hover:bg-[#e74400]"><Copy size={14}/>{inviteCopied ? t("copied") : t("copyLink")}</button></div><div className="mt-5 flex items-center justify-between gap-4"><div><p className="text-[9px] font-bold uppercase tracking-widest text-white/40">DEMO REFERRAL TRACKER</p><p className="mt-1 text-xl font-black">{inviteCount} / 3 friends</p></div><button onClick={incrementInviteDemo} className="rounded-full border border-white/20 px-4 py-2.5 text-[10px] font-bold text-white/75 hover:bg-white/10">+ Add demo referral</button></div><p className="mt-3 text-[9px] text-white/35">Demo counter only. Production referral attribution requires a server-side invite and validation flow.</p></div>
-      <div><div className="mb-3 flex items-end justify-between gap-3"><div><h3 className="text-lg font-black tracking-tight">{t("academy")}</h3><p className="mt-1 text-xs text-neutral-400">Short practical guides for the first days.</p></div><span className="rounded-full bg-neutral-100 px-3 py-1.5 text-[9px] font-black text-neutral-500">4 GUIDES</span></div><div className="space-y-2">{lessons.map((lesson, index) => <div key={lesson.title} className="overflow-hidden rounded-2xl border border-neutral-200 bg-white"><button onClick={() => setOpenLesson(openLesson === index ? null : index)} className="flex w-full items-center gap-3 p-4 text-left"><span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F5F5F4]"><PlayCircle size={19}/></span><span className="min-w-0 flex-1"><span className="block text-[8px] font-black uppercase tracking-widest text-[#FF4D00]">{lesson.tag} · 1 MIN</span><span className="mt-1 block text-sm font-black">{lesson.title}</span></span>{openLesson === index ? <ChevronDown size={17}/> : <ChevronRight size={17}/>}</button>{openLesson === index && <div className="border-t border-neutral-100 bg-[#F5F5F4] px-4 py-4 pl-[68px]"><p className="text-xs leading-6 text-neutral-600">{lesson.body}</p></div>}</div>)}</div></div>
+      <div className="overflow-hidden rounded-[26px] bg-[#0A0A0A] p-6 text-white sm:p-8">
+        <div className="flex items-center gap-2 text-[#FF4D00]"><Users size={18}/><span className="text-[9px] font-black uppercase tracking-[0.2em]">KOVA INVITE NETWORK</span></div>
+        <h2 className="mt-4 text-2xl font-black tracking-tight">{t("inviteTitle")}</h2>
+        <p className="mt-2 max-w-xl text-sm leading-6 text-white/55">{t("inviteText")}</p>
+        <div className="mt-6 flex flex-col gap-2 rounded-2xl bg-white/10 p-3 sm:flex-row sm:items-center">
+          <div className="min-w-0 flex-1 truncate px-2 text-xs font-semibold text-white/75">{inviteLink}</div>
+          <button onClick={copyInvite} className="inline-flex items-center justify-center gap-2 rounded-full bg-[#FF4D00] px-5 py-3 text-xs font-black text-white hover:bg-[#e74400]"><Copy size={14}/>{inviteCopied ? t("copied") : t("copyLink")}</button>
+        </div>
+        <div className="mt-5 flex items-center justify-between gap-4">
+          <div><p className="text-[9px] font-bold uppercase tracking-widest text-white/40">{x("friendsJoined")}</p><p className="mt-1 text-2xl font-black tabular-nums">{inviteCount} / 3</p></div>
+          <span className={`rounded-full px-3 py-1.5 text-[9px] font-black ${inviteCount >= 3 ? "bg-[#FF4D00] text-white" : "bg-white/10 text-white/70"}`}>{inviteCount >= 3 ? "GOLD AMBASSADOR" : "INVITE PROGRESS"}</span>
+        </div>
+      </div>
+
+      <section className="rounded-2xl border border-neutral-200 bg-white p-5">
+        <div className="flex items-start gap-3">
+          <div className="flex h-11 w-11 shrink-0 items-center justify-center rounded-xl bg-[#F5F5F4]"><Download size={19}/></div>
+          <div className="min-w-0 flex-1">
+            <h3 className="text-sm font-black">{x("printAssetsTitle")}</h3>
+            <p className="mt-1 text-xs leading-5 text-neutral-500">{x("printAssetsSub")}</p>
+            <button type="button" onClick={() => setPrintAssetsOpen(true)} className="mt-4 inline-flex items-center gap-2 rounded-full bg-[#0A0A0A] px-5 py-3 text-xs font-black text-white hover:bg-neutral-700">
+              {x("openPrintAssets")} <ArrowRight size={14}/>
+            </button>
+          </div>
+        </div>
+      </section>
+
+      <div>
+        <div className="mb-3 flex items-end justify-between gap-3">
+          <div><h3 className="text-lg font-black tracking-tight">{t("academy")}</h3><p className="mt-1 text-xs text-neutral-400">{x("academySummary")}</p></div>
+          <span className="rounded-full bg-neutral-100 px-3 py-1.5 text-[9px] font-black text-neutral-500">4 GUIDES</span>
+        </div>
+        <div className="space-y-2">
+          {lessons.map((lesson, index) => (
+            <button key={lesson.title} type="button" onClick={() => setAcademyIndex(index)} className="group flex w-full items-center gap-3 rounded-2xl border border-neutral-200 bg-white p-4 text-left transition hover:border-[#FF4D00] hover:shadow-md">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-[#F5F5F4] group-hover:bg-orange-50"><PlayCircle size={19} className="group-hover:text-[#FF4D00]"/></span>
+              <span className="min-w-0 flex-1"><span className="block text-[8px] font-black uppercase tracking-widest text-[#FF4D00]">{lesson.tag} · 1 MIN</span><span className="mt-1 block text-sm font-black">{lesson.title}</span><span className="mt-1 block text-[10px] leading-4 text-neutral-500">{lesson.summary}</span></span>
+              <ChevronRight size={17} className="shrink-0 text-neutral-400 group-hover:text-[#FF4D00]"/>
+            </button>
+          ))}
+        </div>
+      </div>
     </div>
   );
 
@@ -1504,7 +2172,7 @@ export default function HomePage() {
         <div className="mb-6 flex flex-col justify-between gap-4 sm:flex-row sm:items-end"><div><div className="flex items-center gap-2"><span className="rounded-full bg-[#0A0A0A] px-3 py-1.5 text-[9px] font-black uppercase tracking-[0.18em] text-white">OWNER HQ</span><span className={`inline-flex items-center gap-1 text-[9px] font-bold uppercase tracking-widest ${backendStatus === "connected" ? "text-green-700" : "text-amber-600"}`}><span className={`h-1.5 w-1.5 rounded-full ${backendStatus === "connected" ? "bg-green-500" : "bg-amber-500"}`}/> {backendStatus === "connected" ? "SUPABASE HQ SYNC" : backendStatus === "checking" ? "CONNECTING HQ" : "HQ SYNC ISSUE"}</span></div><h1 className="mt-3 text-3xl font-black tracking-[-0.04em] text-[#0A0A0A]">{t("goodDay")}, {profile?.fullName?.split(" ")[0] || "partner"}.</h1><p className="mt-1 text-xs text-neutral-500">{profile?.track} <span className="mx-1 text-neutral-300">/</span> {profile?.cityCountry}</p></div><div className="flex flex-wrap items-center gap-2"><div className="rounded-2xl border border-neutral-200 bg-white px-4 py-3"><p className="text-[8px] font-bold uppercase tracking-widest text-neutral-400">YOUR STORE ID</p><p className="mt-1 text-xs font-black">{profile?.refCode}</p></div><button onClick={handleInstall} className="inline-flex items-center gap-2 rounded-full bg-[#FF4D00] px-4 py-3 text-[10px] font-black text-white hover:bg-[#e74400] disabled:opacity-60" disabled={isInstalled}>{isInstalled ? "✓ KOVA Installed" : <><span className="sm:hidden">📲 Install</span><span className="hidden sm:inline">📲 Install KOVA App to Home Screen</span></>}</button><button onClick={() => setView("landing")} className="rounded-full border border-neutral-200 bg-white px-4 py-3 text-[10px] font-bold text-neutral-500 hover:text-black">Public page</button></div></div>
         {installHelpOpen && <div className="mb-5 rounded-2xl border border-neutral-200 bg-white p-5"><div className="flex items-start justify-between gap-3"><div><p className="text-sm font-black">Install KOVA on your home screen</p><p className="mt-2 text-xs leading-5 text-neutral-600">iPhone / iPad: open this site in Safari, tap the Share icon, then choose “Add to Home Screen”. Android: open the browser menu and choose “Install app” or “Add to Home screen”. If the install option is unavailable, use the latest browser and make sure the site is served over HTTPS.</p></div><button onClick={() => setInstallHelpOpen(false)} aria-label="Close install instructions" className="rounded-full p-2 text-neutral-400 hover:bg-neutral-100"><X size={16}/></button></div></div>}
         {!unlocked ? <>{onboardingPage}</> : <>
-          <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">{[{ label: t("todayRevenue"), value: money(todayRevenue, language), icon: CircleDollarSign }, { label: t("totalSales"), value: totalSales.toLocaleString(), icon: ShoppingBag }, { label: t("reserve"), value: money(restockReserve, language), icon: Wallet }, { label: "KOVA RANK", value: rank.name, icon: Trophy }].map((item) => { const Icon = item.icon; return <div key={item.label} className="rounded-2xl border border-neutral-200 bg-white p-4"><div className="flex items-center justify-between"><span className="text-[8px] font-black uppercase tracking-widest text-neutral-400">{item.label}</span><Icon size={15} className="text-neutral-400"/></div><p className="mt-2 truncate text-lg font-black tracking-tight">{item.value}</p></div>; })}</div>
+          <div className="mb-5 grid grid-cols-2 gap-3 sm:grid-cols-4">{[{ label: t("todayRevenue"), value: money(todayRevenue, language), icon: CircleDollarSign }, { label: t("totalSales"), value: totalSales.toLocaleString(), icon: ShoppingBag }, { label: x("reserveTarget"), value: money(restockReserve, language), icon: Wallet }, { label: "KOVA RANK", value: rank.name, icon: Trophy }].map((item) => { const Icon = item.icon; return <div key={item.label} className="rounded-2xl border border-neutral-200 bg-white p-4"><div className="flex items-center justify-between"><span className="text-[8px] font-black uppercase tracking-widest text-neutral-400">{item.label}</span><Icon size={15} className="text-neutral-400"/></div><p className="mt-2 truncate text-lg font-black tracking-tight">{item.value}</p></div>; })}</div>
           <div className="grid gap-5 lg:grid-cols-[1fr_280px]">
             <section className="min-w-0 rounded-[26px] border border-neutral-200 bg-white p-4 shadow-sm sm:p-6">
               <div className="mb-5 flex items-center justify-between gap-3"><div><p className="text-[9px] font-black uppercase tracking-[0.2em] text-[#FF4D00]">KOVA AI STORE MANAGER</p><h2 className="mt-1 text-xl font-black tracking-tight">{t(activeTab.toLowerCase())}</h2></div><span className="rounded-full bg-green-50 px-3 py-1.5 text-[9px] font-black uppercase tracking-widest text-green-700">UNLOCKED</span></div>
@@ -1533,9 +2201,12 @@ export default function HomePage() {
     <div className="min-h-screen bg-white text-[#0A0A0A] antialiased">
       {topNavigation}
       {view === "landing" ? landingPage : profile ? ownerApp : <main className="flex min-h-[70vh] flex-col items-center justify-center px-5 text-center"><LockKeyhole size={30} className="text-neutral-300"/><h1 className="mt-4 text-2xl font-black">{t("profileMissing")}</h1><button onClick={() => setRegistrationOpen(true)} className="mt-5 rounded-full bg-[#FF4D00] px-6 py-3 text-sm font-black text-white">{t("claim")}</button></main>}
-      <footer className="border-t border-neutral-100 bg-white px-4 py-8 sm:px-6 lg:px-8"><div className="mx-auto flex max-w-7xl flex-col justify-between gap-4 sm:flex-row sm:items-center"><div className="flex items-center gap-3"><Image src="/kova-logo.png" alt="KOVA logo" width={34} height={34} className="rounded-full"/><div><p className="text-xs font-black tracking-[0.18em]">KOVA CRAFT</p><p className="mt-1 text-[9px] text-neutral-400">GOOD DAYS START HERE.</p></div></div><p className="max-w-xl text-[9px] leading-5 text-neutral-400">KOVA CRAFT starter platform concept. No earnings, loan or licensing outcome is guaranteed. Vendors remain responsible for permits, hygiene and safe operations.</p><button onClick={() => setTermsOpen(true)} className="self-start text-[10px] font-bold text-neutral-500 underline underline-offset-4 sm:self-auto">{t("legal")}</button></div></footer>
+      <footer className="border-t border-neutral-100 bg-white px-4 py-8 sm:px-6 lg:px-8"><div className="mx-auto flex max-w-7xl flex-col justify-between gap-4 sm:flex-row sm:items-center"><div className="flex items-center gap-3"><Image src="/kova-logo.png" alt="KOVA logo" width={34} height={34} className="rounded-full"/><div><p className="text-xs font-black tracking-[0.18em]">KOVA CRAFT</p><p className="mt-1 text-[9px] text-neutral-400">GOOD DAYS START HERE.</p></div></div><p className="max-w-xl text-[9px] leading-5 text-neutral-400">© 2026 KOVA CRAFT HQ • Official Brand & AI Store Management System.</p><button onClick={() => setTermsOpen(true)} className="self-start text-[10px] font-bold text-neutral-500 underline underline-offset-4 sm:self-auto">{t("legal")}</button></div></footer>
       {registrationModal}
       {termsModal}
+      {consultationModal}
+      {printAssetsModal}
+      {academyModal}
       {notice && <div role="status" className="fixed bottom-24 left-1/2 z-[100] w-[calc(100%-32px)] max-w-md -translate-x-1/2 rounded-2xl bg-[#0A0A0A] px-5 py-3 text-center text-xs font-semibold text-white shadow-2xl">{notice}</div>}
     </div>
   );

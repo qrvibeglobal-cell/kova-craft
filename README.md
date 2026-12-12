@@ -1,49 +1,51 @@
-# KOVA CRAFT — Free Owner Platform
+# KOVA CRAFT — v1.2.0
 
-Next.js App Router + Tailwind owner experience with Supabase registration, proof-photo storage, POS sales sync, aggregated city leaderboard and PWA installation support.
+Official KOVA CRAFT owner management app with Supabase registration and POS sync, KOVA CONSULTING requests, four-language onboarding and coaching, print asset downloads, and PWA installation support.
 
 ## Deploy with GitHub + Vercel
 
-1. Upload the contents of this project folder to a GitHub repository.
-2. In Supabase, open **SQL Editor** and run [`supabase/setup.sql`](./supabase/setup.sql).
-3. The browser client includes the supplied Supabase project URL and publishable key as requested fallbacks. For deployment, also add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` in Vercel Project Settings → Environment Variables.
-4. Import the repository into Vercel and deploy using the Next.js preset. Use Node.js 20.9+.
-5. Serve the app over HTTPS for service-worker registration and PWA installation. The app registers `public/sw.js` automatically.
+1. Upload the contents of this project folder to the existing `kova-craft` GitHub repository, preserving the folder structure.
+2. The core database objects from the previous KOVA setup remain in place. In Supabase SQL Editor, run `supabase/consultations.sql` to add private HQ consultation requests and the narrow referral-count permissions used by GROW.
+3. The browser client retains the supplied Supabase URL and publishable key as requested fallbacks. Also add `NEXT_PUBLIC_SUPABASE_URL` and `NEXT_PUBLIC_SUPABASE_ANON_KEY` to Vercel Project Settings → Environment Variables.
+4. Import / redeploy the GitHub repository in Vercel using the Next.js preset. Use Node.js 20.9+.
+5. Serve over HTTPS for service-worker registration, GPS permission and PWA installation.
+
+## v1.2.0 features
+
+- All three HQ onboarding missions are compulsory. GPS coordinates are recorded only when the owner grants browser location permission.
+- EMPIRE leaderboard now displays only city-level aggregates returned by the Supabase leaderboard function; it does not create fictional store rankings when there are no live records.
+- GROW referral count queries `owners` for the current store's referral code and counts owners whose HQ onboarding has been marked complete.
+- POS sponsored slot displays the supplied KOVA CONSULTING horizontal banner and opens the direct HQ consultation form.
+- COACH includes a KOVA CONSULTING quick-access card and an adjustable 10–70% restock reserve.
+- Actual expenses can be logged locally and are subtracted from revenue and reserve to calculate true net cash profit.
+- GROW includes a re-download card for all four official print files.
+- Four actionable, localized 1-minute academy guides open in a modal with steps, recipe ratios, gross-margin targets and checklists.
+- Print downloads, academy playbooks and consultation form each have explicit close controls.
+- The top navigation is fully opaque and safe-area-aware; Apple Web App status bar style is set to default to avoid translucent text / header overlap in installed PWA mode.
+- Official KOVA CONSULTING logo and banner are included in `public/`.
 
 ## Supabase integration
 
-- Registration calls `public.register_owner(...)` and stores the returned UUID in `localStorage`.
-- Proof uploads are resized/compressed in the browser and saved to `owners.proof_image_data`.
-- POS taps immediately update the local UI, then insert `owner_id`, `city_country`, `item_name`, `amount`, `latitude` and `longitude` into `sales_logs` after the browser's location result (or timeout).
-- The leaderboard calls `public.get_global_leaderboard()` for city-level aggregated totals. Demo benchmark locations are clearly labelled as benchmarks rather than real stores.
-- No service-role key is used in the browser.
+- Registration calls `public.register_owner(...)`.
+- Proof photos are compressed in the browser and stored in `owners.proof_image_data`.
+- POS taps insert records into `sales_logs`; browser GPS coordinates are stored when permission is granted, otherwise coordinates are null.
+- EMPIRE uses `public.get_global_leaderboard()` for city-level aggregated totals.
+- Consultation requests insert into `public.consultations`. Anonymous clients can submit but cannot SELECT, UPDATE or DELETE consultation records. Administrators can review requests in Supabase Dashboard.
+- Referral progress counts registered owners who used this store's referral code and have completed the HQ onboarding mission flag.
 
-### Security warning
+## Security and operational boundaries
 
-The requested frictionless setup uses anonymous policies. A browser-stored UUID is not an authenticated identity: anyone with the public publishable key can register and submit sales, and anyone who obtains a UUID may update the limited proof/mission columns for that owner. Raw `owners` and `sales_logs` rows are not publicly readable; the leaderboard RPC returns only city-level aggregates. Before relying on this data for funding, ranking incentives or financial decisions, add Supabase Auth or owner-specific access tokens, anti-abuse controls, data validation and a retention policy. Never expose a Supabase service-role key in a Next.js client bundle.
+The existing frictionless vendor flow still uses an anonymous Supabase publishable key and local browser owner ID. This is not authenticated identity: public users can submit registrations and sales, and owner-row proof / mission update policies from the earlier setup are intentionally permissive. Use Supabase Auth or owner-specific access tokens, server-side validation, rate limits and audit controls before relying on rankings, incentives, funding eligibility or financial records. Consultation message data is not readable through the public client. Never expose a Supabase service-role key in the browser.
 
-## PWA / Add to Home Screen
+The Coach is a localized rules-based store coach, not a generative AI API. Expenses and local sales history remain in the current browser's localStorage; POS events are also inserted into Supabase. PWA PDF download behavior can vary by operating system: where a mobile browser opens a native document preview instead of saving, use the system Back gesture to return to KOVA; the in-app asset picker itself has an explicit close button.
 
-- `public/manifest.webmanifest` defines KOVA CRAFT as a standalone app.
-- `app/layout.tsx` includes manifest, theme, Apple Web App and icon metadata.
-- `public/sw.js` caches the app shell and same-origin assets for basic offline fallback. Supabase and other external requests are never cached.
-- Android browsers supporting `beforeinstallprompt` receive a native install prompt. On iPhone/iPad, the app shows Safari → Share → Add to Home Screen instructions.
+## Files
 
-## Optional wholesale affiliate links
-
-Set these Vercel variables to approved tracked destinations:
-
-- `NEXT_PUBLIC_SHOPEE_WHOLESALE_URL`
-- `NEXT_PUBLIC_LAZADA_WHOLESALE_URL`
-- `NEXT_PUBLIC_JUMIA_WHOLESALE_URL`
-
-## Printable starter pack
-
+- `public/kova-logo.png` — KOVA CRAFT logo
+- `public/kova-consulting-logo.png` — official circular KOVA CONSULTING logo
+- `public/kova-consulting-banner.png` — official horizontal KOVA CONSULTING banner
 - `public/print/01_KOVA_Stickers_A4.pdf`
 - `public/print/02_KOVA_Apron_Logo.png`
 - `public/print/03_KOVA_Stall_Banner.pdf`
 - `public/print/04_KOVA_72H_Playbook.pdf`
-
-## Remaining product boundaries
-
-The Coach remains localized rule-based copy, not an external AI API. Local menu selections, onboarding UI state and local sales summaries remain browser-side; the backend integration syncs owner rows, proof images, POS sales and leaderboard aggregates. The current schema has a single overall `mission_completed` flag, not a full per-mission event history. GPS is only shared after the browser permission flow; denied/unsupported permission sends null coordinates. The sample leaderboard benchmarks are illustrative.
+- `supabase/consultations.sql` — v1.2.0 consultation table and referral-count permissions
